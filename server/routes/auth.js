@@ -65,7 +65,7 @@ r.get('/auth/google/callback', ah(async (req, res) => {
     if (!j.id_token) throw new Error('no token');
     g = await A.verifyGoogle(j.id_token);
     if (g.nonce !== st.n) throw new Error('nonce');
-  } catch (e) { return res.status(401).send(page('تأیید حساب Google ناموفق بود')); }
+  } catch (e) { console.error('[GOOGLE_AUTH_ERROR]', e.message); return res.status(401).send(page('تأیید حساب Google ناموفق بود')); }
   const u = await A.upsertGoogleUser(g);
   if (u.status !== 'active') return res.status(403).send(page('حساب شما مسدود شده است'));
   if (st.lid) { // مرورگر Chrome فقط نتیجه را برای برنامه ثبت می‌کند
