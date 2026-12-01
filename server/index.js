@@ -1,0 +1,61 @@
+require('dotenv').config();
+const path = require('path');
+const express = require('express');
+const helmet = require('helmet');
+const cookieParser = require('cookie-parser');
+const rateLimit = require('express-rate-limit');
+
+const need = ['DATABASE_URL', 'GOOGLE_CLIENT_ID', 'SESSION_SECRET', 'ENC_KEY', 'APP_URL', 'ADMIN_EMAIL'];
+const miss = need.filter((k) => !process.env[k]);
+if (miss.length) { console.error('متغیرهای محیطی تنظیم نشده‌اند: ' + miss.join(', ') + ' (فایل .env.example را ببینید)'); process.exit(1); }
+if (process.env.SESSION_SECRET.length < 32) { console.error('SESSION_SECRET باید حداقل ۳۲ نویسه باشد'); process.exit(1); }
+
+const db = require('./db');
+const A = require('./auth');
+const { PRESETS } = require('./providers');
+const app = express();
+app.set('trust proxy', 1);
+app.disable('x-powered-by');
+app.use(helmet({
+  contentSecurityPolicy: {
+    useDefaults: false,
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'", 'https://accounts.google.com'],
+      styleSrc: ["'self'", "'unsafe-inline'", 'https://accounts.google.com'],
+      imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
+      mediaSrc: ["'self'", 'blob:', 'data:'],
+      connectSrc: ["'self'", 'https://accounts.google.com'],
+      frameSrc: ['https://accounts.google.com'],
+      objectSrc: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"]
+    }
+  },
+  crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
+  crossOriginEmbedderPolicy: false
+}));
+app.use(cookieParser());
+app.use(express.json({ limit: '5mb' }));
+app.use('/api', rateLimit({ windowMs: 15 * 60000, max: 600, standardHeaders: true, legacyHeaders: false, message: { error: 'درخواست زیاد؛ بعداً تلاش کنید' } }));
+app.use('/api/auth', rateLimit({ windowMs: 15 * 60000, max: 40, message: { error: 'تلاش‌های ورود زیاد است' } }));
+app.use('/api', A.originCheck, A.loadUser);
+app.use('/api', require('./routes/user'));
+app.use('/api', require('./routes/ai'));
+app.use('/api/admin', require('./routes/admin'));
+app.use('/api', (req, res) => res.status(404).json({ error: 'مسیر یافت نشد' }));
+app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h', setHeaders: (res, p) => { if (/\.html$|sw\.js$/.test(p)) res.setHeader('Cache-Control', 'no-cache'); } }));
+app.use((err, req, res, next) => { // eslint-disable-line
+  console.error(err);
+  if (res.headersSent) return res.end();
+  res.status(500).json({ error: 'خطای داخلی سرور' });
+});
+
+(async () => {
+  try {
+    for (const id of Object.keys(PRESETS)) {
+      const p = PRESETS[id];
+      await db.q('INSERT INTO providers(id,name,kind,base_url) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING', [id, p.name, p.kind, p.base]);
+    }
+  } catch (e) { console.error('دیتابیس آماده نیست؛ ابتدا «npm run migrate» را اجرا کنید:', e.message); process.exit(1); }
+  const port = process.env.PORT || 3000;
+  app.listen(port, () => console.log('کوکو روی پورت ' + port + ' اجرا شد'));
+})();

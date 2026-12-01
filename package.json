@@ -1,0 +1,26 @@
+{
+  "name": "coco-ai",
+  "version": "1.0.0",
+  "private": true,
+  "description": "کوکو - پلتفرم هوش مصنوعی چندارائه‌دهنده",
+  "main": "server/index.js",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "start": "node server/index.js",
+    "migrate": "node db/migrate.js",
+    "genkey": "node -e \"console.log(require('crypto').randomBytes(32).toString('base64'))\""
+  },
+  "dependencies": {
+    "cookie-parser": "^1.4.6",
+    "dotenv": "^16.4.5",
+    "express": "^4.19.2",
+    "express-rate-limit": "^7.4.0",
+    "google-auth-library": "^9.14.0",
+    "helmet": "^7.1.0",
+    "jsonwebtoken": "^9.0.2",
+    "node-appwrite": "^32.5.0",
+    "pg": "^8.12.0"
+  }
+}

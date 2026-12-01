@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover,interactive-widget=resizes-content">
+<meta name="theme-color" content="#6c5cff">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon-192.png">
+<link rel="stylesheet" href="/css/app.css">
+<title>کوکو | Coco</title>
+</head>
+<body>
+<div id="app">
+ <div id="old">مرورگر شما قدیمی است؛ لطفاً مرورگر یا WebView سیستم را به‌روز کنید.</div>
+ <div id="top">
+  <button class="ib" id="mn" data-b data-c="#6c5cff" aria-label="منو"></button>
+  <div class="lg"><i>ک</i><span id="appname">کوکو</span></div>
+  <button class="ib" id="th" data-b data-c="#ffb020" data-act="theme" aria-label="تیره/روشن"></button>
+  <button class="ib" id="bell" data-b data-c="#ff9a3c" aria-label="اعلان‌ها"></button>
+ </div>
+ <div id="main">
+  <div class="pg on" id="p-home"></div><div class="pg" id="p-svc"></div><div class="pg" id="p-chat"></div>
+  <div class="pg" id="p-acc"></div><div class="pg" id="p-feat"></div><div class="pg" id="p-plans"></div>
+  <div class="pg" id="p-info"></div><div class="pg" id="p-adm"></div>
+ </div>
+ <div id="nav"></div>
+</div>
+<div id="ov"></div><div id="dr"></div><div id="toast"></div>
+<input type="file" id="cf" accept=".txt,.md,.csv,.json,.js,.py,.html,.css,text/*" style="display:none">
+<input type="file" id="rf" accept="image/*" style="display:none">
+<script src="/js/ui.js"></script>
+<script src="/js/app.js"></script>
+<script src="/js/admin.js"></script>
+</body>
+</html>
