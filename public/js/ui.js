@@ -17,20 +17,7 @@ function home(){$('p-home').innerHTML='<div class="hero"><h2>سلام، به ک�
 function svc(){var h='',i;for(i=0;i<CT.length;i++)h+='<h3>'+CT[i].n+'</h3>'+cards(i);$('p-svc').innerHTML=h}
 function opts(a,s){var h='<div class="row">',i;for(i=0;i<a.length;i++)h+='<button class="opt'+(i===s?' on':'')+'" data-b data-c="#6c5cff" data-o>'+a[i]+'</button>';return h+'</div>'}
 function mdl(k){return '<select><option>هیچ مدلی از API دریافت نشده</option></select>'}
-function chat(){
-  $('p-chat').innerHTML =
-    '<div class="box"><div class="pair">' +
-    modelSel('text','cm') +
-    '<button class="btn g" style="flex:none;width:100px" data-b data-c="#6c5cff" data-act="new">گفت‌وگوی جدید</button>' +
-    '</div></div>' +
-    pending() +
-    '<div class="box" id="msgs"><div class="empty">گفت‌وگویی شروع نشده است.</div></div>' +
-    '<div class="inp">' +
-    '<button class="ib" data-b data-c="#2ec4b6" data-act="att">' + ic('clip') + '</button>' +
-    '<textarea id="ci" placeholder="پیام خود را بنویسید"></textarea>' +
-    '<button class="ib" data-b data-c="#6c5cff" data-act="send" style="background:var(--pr);color:#fff">' + ic('send') + '</button>' +
-    '</div>';
-}
+function chat(){$('p-chat').innerHTML='<div class="box"><div class="pair"><select style="margin:0"><option>انتخاب مدل (پس از اتصال)</option></select><button class="btn g" style="flex:none;width:100px" data-b data-c="#6c5cff" data-act="new">گفت‌وگوی جدید</button></div></div>'+pending()+'<div class="box" id="msgs"><div class="empty">گفت‌وگویی شروع نشده است.<br>پس از اتصال مدل، پاسخ‌ها به‌صورت Streaming نمایش داده می‌شوند.</div></div><div class="inp"><button class="ib" data-b data-c="#2ec4b6" data-act="att">'+ic('clip')+'</button><textarea placeholder="پیام خود را بنویسید"></textarea><button class="ib" data-b data-c="#6c5cff" data-act="send" style="background:var(--pr);color:#fff">'+ic('send')+'</button></div>'}
 function feat(i,k){var f=CT[i].f[k],kind=f[3]||'gen',h='<div class="box"><div style="display:flex;align-items:center"><span class="ic" style="width:44px;height:44px;border-radius:13px;display:flex;align-items:center;justify-content:center;color:#fff;margin-left:12px;background:'+CT[i].c+'">'+ic(f[2])+'</span><div><b>'+f[0]+'</b><br><small style="color:var(--mu)">'+f[1]+'</small></div></div></div>'+pending();
  if(kind==='chat'){chat();show('chat');return}
  h+='<div class="box"><textarea placeholder="توضیحات را بنویسید"></textarea>';

@@ -3,11 +3,16 @@ const db = require('../db');
 const A = require('../auth');
 const P = require('../providers');
 const { encrypt, decrypt } = require('../crypto');
+const R = require('../roles');
 const { ah, int, str } = require('../util');
+const { SECTIONS } = require('../edu');
 const r = express.Router();
 r.use(A.requireAuth, A.requireAdmin); // کنترل نقش در سرور؛ فقط ایمیل ADMIN_EMAIL بعد از ورود واقعی گوگل
 const log = (req, action, detail) => db.audit(req.user.email, action, detail);
 const KINDS = ['text', 'image', 'audio', 'video'];
+// اگر برای نوعی مدل پیش‌فرض فعال نبود، یکی را پیش‌فرض می‌کند
+const ensureDefaults = () => db.q(`UPDATE models SET is_default=true WHERE id IN (
+  SELECT DISTINCT ON (kind) id FROM models WHERE enabled AND kind NOT IN (SELECT kind FROM models WHERE is_default AND enabled) ORDER BY kind, id)`);
 
 r.get('/stats', ah(async (req, res) => {
   const s = await db.one(`SELECT (SELECT count(*) FROM users) users,
@@ -96,7 +101,7 @@ r.get('/subscriptions', ah(async (req, res) => {
 
 // ---- ارائه‌دهندگان و مدل‌ها ----
 r.get('/providers', ah(async (req, res) => {
-  const p = await db.q('SELECT id,name,kind,base_url,enabled,status,last_error,(api_key_enc IS NOT NULL) AS has_key FROM providers ORDER BY name');
+  const p = await db.q('SELECT id,name,kind,base_url,enabled,status,last_error,key_hint,(api_key_enc IS NOT NULL) AS has_key FROM providers ORDER BY name');
   res.json({ providers: p.rows });
 }));
 r.post('/providers', ah(async (req, res) => { // ارائه‌دهنده سفارشی سازگار با OpenAI
@@ -115,7 +120,7 @@ r.put('/providers/:id', ah(async (req, res) => {
   const b = req.body || {};
   if (typeof b.api_key === 'string' && b.api_key.trim()) {
     if (b.api_key.length > 500) return res.status(400).json({ error: 'کلید نامعتبر است' });
-    await db.q("UPDATE providers SET api_key_enc=$1,status='unknown',last_error=NULL WHERE id=$2", [encrypt(b.api_key.trim()), p.id]);
+    await db.q("UPDATE providers SET api_key_enc=$1,key_hint=$3,status='unknown',last_error=NULL WHERE id=$2", [encrypt(b.api_key.trim()), p.id, b.api_key.trim().slice(-4)]);
     await log(req, 'provider.key_set', { id: p.id }); // خود کلید هرگز ثبت نمی‌شود
   }
   if (typeof b.enabled === 'boolean') await db.q('UPDATE providers SET enabled=$1 WHERE id=$2', [b.enabled, p.id]);
@@ -138,7 +143,7 @@ r.post('/providers/:id/test', ah(async (req, res) => {
   const x = await withKey(req, res); if (!x) return;
   try {
     await P.testConnection(x.p, x.key);
-    await db.q("UPDATE providers SET status='ok',last_error=NULL WHERE id=$1", [x.p.id]);
+    await db.q("UPDATE providers SET status='ok',last_error=NULL,enabled=true WHERE id=$1", [x.p.id]); // اتصال موفق = ارائه‌دهنده فعال
     res.json({ ok: true });
   } catch (e) {
     await db.q("UPDATE providers SET status='error',last_error=$1 WHERE id=$2", [e.message.slice(0, 300), x.p.id]);
@@ -150,19 +155,34 @@ r.post('/providers/:id/sync', ah(async (req, res) => { // دریافت فهرس�
   const x = await withKey(req, res); if (!x) return;
   try {
     const list = await P.listModels(x.p, x.key);
-    for (const m of list) await db.q('INSERT INTO models(provider_id,model_id,label,kind) VALUES($1,$2,$2,$3) ON CONFLICT(provider_id,model_id) DO UPDATE SET kind=EXCLUDED.kind, enabled=true', [x.p.id, m.id, m.kind]);
+    for (const m of list) {
+      await db.q(`INSERT INTO models(provider_id,model_id,label,kind,roles,is_free,enabled) VALUES($1,$2,$2,$3,$4,$5,true)
+        ON CONFLICT(provider_id,model_id) DO UPDATE SET roles=CASE WHEN models.roles='{}' THEN EXCLUDED.roles ELSE models.roles END`, [x.p.id, m.id, m.kind, R.autoRoles(m.kind, m.id), R.guessFree(m.id)]);
+    }
+    await db.q('UPDATE providers SET enabled=true WHERE id=$1', [x.p.id]);
+    await ensureDefaults();
     await log(req, 'provider.sync', { id: x.p.id, count: list.length });
     res.json({ ok: true, count: list.length, note: x.p.kind === 'replicate' ? 'Replicate فهرست عمومی ندارد؛ مدل‌ها را به شکل owner/name دستی اضافه کنید' : '' });
   } catch (e) { await db.q('INSERT INTO api_errors(provider_id,message) VALUES($1,$2)', [x.p.id, e.message.slice(0, 500)]); res.status(502).json({ error: e.message }); }
 }));
+r.post('/providers/:id/enable-models', ah(async (req, res) => { // فعال‌سازی همه مدل‌های این ارائه‌دهنده
+  const x = await db.one('SELECT id FROM providers WHERE id=$1', [req.params.id]);
+  if (!x) return res.status(404).json({ error: 'یافت نشد' });
+  await db.q('UPDATE models SET enabled=true WHERE provider_id=$1', [x.id]);
+  await db.q('UPDATE providers SET enabled=true WHERE id=$1', [x.id]);
+  await ensureDefaults();
+  await log(req, 'provider.enable_models', { id: x.id });
+  res.json({ ok: true });
+}));
 r.get('/models', ah(async (req, res) => {
-  res.json({ models: (await db.q('SELECT m.*,p.name AS provider FROM models m JOIN providers p ON p.id=m.provider_id ORDER BY p.name,m.kind,m.model_id')).rows });
+  res.json({ models: (await db.q('SELECT m.*,p.name AS provider,p.key_hint FROM models m JOIN providers p ON p.id=m.provider_id ORDER BY p.name,m.kind,m.model_id')).rows });
 }));
 r.post('/models', ah(async (req, res) => {
   const b = req.body || {};
   const mid = str(b.model_id, 2, 120), label = str(b.label, 1, 80) || mid;
   if (!mid || KINDS.indexOf(b.kind) < 0 || !(await db.one('SELECT 1 FROM providers WHERE id=$1', [b.provider_id]))) return res.status(400).json({ error: 'اطلاعات مدل نامعتبر است' });
-  await db.q('INSERT INTO models(provider_id,model_id,label,kind) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING', [b.provider_id, mid, label, b.kind]);
+  await db.q('INSERT INTO models(provider_id,model_id,label,kind,roles,is_free,enabled) VALUES($1,$2,$3,$4,$5,$6,true) ON CONFLICT DO NOTHING', [b.provider_id, mid, label, b.kind, R.autoRoles(b.kind, mid), R.guessFree(mid)]);
+  await ensureDefaults();
   await log(req, 'model.create', { provider: b.provider_id, model: mid });
   res.json({ ok: true });
 }));
@@ -173,6 +193,8 @@ r.put('/models/:id', ah(async (req, res) => {
   if (typeof b.label === 'string' && b.label.trim()) await db.q('UPDATE models SET label=$1 WHERE id=$2', [b.label.trim().slice(0, 80), id]);
   if (KINDS.indexOf(b.kind) > -1) await db.q('UPDATE models SET kind=$1 WHERE id=$2', [b.kind, id]);
   if (typeof b.enabled === 'boolean') await db.q('UPDATE models SET enabled=$1 WHERE id=$2', [b.enabled, id]);
+  if (Array.isArray(b.roles)) await db.q('UPDATE models SET roles=$1 WHERE id=$2', [b.roles.filter((x) => R.ALLOWED.indexOf(x) > -1), id]);
+  if (typeof b.is_free === 'boolean') await db.q('UPDATE models SET is_free=$1 WHERE id=$2', [b.is_free, id]);
   if (b.is_default === true) {
     const k = (await db.one('SELECT kind FROM models WHERE id=$1', [id])).kind;
     await db.q('UPDATE models SET is_default=(id=$1) WHERE kind=$2', [id, k]);
@@ -209,5 +231,26 @@ r.get('/logs', ah(async (req, res) => {
   const a = await db.q('SELECT actor,action,detail,created_at FROM audit_log ORDER BY id DESC LIMIT 100');
   const e = await db.q('SELECT provider_id,message,created_at FROM api_errors ORDER BY id DESC LIMIT 100');
   res.json({ audit: a.rows, errors: e.rows });
+}));
+// ---- منابع آموزشی (ویدئو/پادکست): فقط لینک؛ فایلی روی سرور ذخیره نمی‌شود ----
+const HTTPS = /^https:\/\/[^\s]{4,480}$/;
+r.get('/resources', ah(async (req, res) => res.json({ resources: (await db.q('SELECT id,section,grade,kind,title,url,(download_url IS NOT NULL) AS has_download FROM resources ORDER BY id DESC LIMIT 300')).rows })));
+r.post('/resources', ah(async (req, res) => {
+  const b = req.body || {};
+  const s = SECTIONS[b.section], title = str(b.title, 2, 120);
+  const grade = b.grade ? String(b.grade) : null;
+  if (!s || !title || ['video', 'podcast'].indexOf(b.kind) < 0 || !HTTPS.test(String(b.url || ''))) return res.status(400).json({ error: 'بخش، عنوان، نوع و لینک https لازم است' });
+  if (grade && s.grades.indexOf(grade) < 0) return res.status(400).json({ error: 'پایه با این بخش سازگار نیست' });
+  const dl = b.download_url ? String(b.download_url) : null;
+  if (dl && !HTTPS.test(dl)) return res.status(400).json({ error: 'لینک دانلود باید https باشد' });
+  await db.q('INSERT INTO resources(section,grade,kind,title,url,download_url) VALUES($1,$2,$3,$4,$5,$6)', [b.section, grade, b.kind, title, b.url, dl]);
+  await log(req, 'resource.create', { title });
+  res.json({ ok: true });
+}));
+r.delete('/resources/:id', ah(async (req, res) => {
+  const id = int(req.params.id);
+  if (id) await db.q('DELETE FROM resources WHERE id=$1', [id]);
+  await log(req, 'resource.delete', { id });
+  res.json({ ok: true });
 }));
 module.exports = r;

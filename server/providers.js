@@ -44,7 +44,9 @@ function classify(id) {
 async function listModels(p, key) {
   if (p.kind === 'openai') {
     const j = await (await http(p.base_url + '/models', { headers: bearer(key) })).json();
-    return (j.data || []).map((m) => ({ id: m.id, kind: classify(m.id) })).filter((m) => m.kind);
+    const arr = Array.isArray(j) ? j : (j.data || j.models || []); // Together فهرست را مستقیم آرایه برمی‌گرداند
+    const TYPE = { chat: 'text', language: 'text', code: 'text', image: 'image', video: 'video', audio: 'audio', transcribe: 'audio' };
+    return arr.filter((m) => m && m.id).map((m) => ({ id: m.id, kind: m.type && Object.prototype.hasOwnProperty.call(TYPE, m.type) ? TYPE[m.type] : (m.type ? null : classify(m.id)) })).filter((m) => m.kind);
   }
   if (p.kind === 'anthropic') {
     const j = await (await http(p.base_url + '/models?limit=100', { headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01' } })).json();

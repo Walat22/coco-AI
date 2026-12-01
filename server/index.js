@@ -8,6 +8,7 @@ const rateLimit = require('express-rate-limit');
 const need = ['DATABASE_URL', 'GOOGLE_CLIENT_ID', 'SESSION_SECRET', 'ENC_KEY', 'APP_URL', 'ADMIN_EMAIL'];
 const miss = need.filter((k) => !process.env[k]);
 if (miss.length) { console.error('متغیرهای محیطی تنظیم نشده‌اند: ' + miss.join(', ') + ' (فایل .env.example را ببینید)'); process.exit(1); }
+if (!process.env.GOOGLE_CLIENT_SECRET) console.warn('هشدار: GOOGLE_CLIENT_SECRET تنظیم نشده؛ ورود با دکمه Google کار نخواهد کرد.');
 if (process.env.SESSION_SECRET.length < 32) { console.error('SESSION_SECRET باید حداقل ۳۲ نویسه باشد'); process.exit(1); }
 
 const db = require('./db');
@@ -21,12 +22,12 @@ app.use(helmet({
     useDefaults: false,
     directives: {
       defaultSrc: ["'self'"],
-      scriptSrc: ["'self'", 'https://accounts.google.com'],
-      styleSrc: ["'self'", "'unsafe-inline'", 'https://accounts.google.com'],
+      scriptSrc: ["'self'"],
+      styleSrc: ["'self'", "'unsafe-inline'"],
       imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
-      mediaSrc: ["'self'", 'blob:', 'data:'],
-      connectSrc: ["'self'", 'https://accounts.google.com'],
-      frameSrc: ['https://accounts.google.com'],
+      mediaSrc: ["'self'", 'blob:', 'data:', 'https:'],
+      connectSrc: ["'self'"],
+      frameSrc: ['https://www.youtube-nocookie.com', 'https://www.aparat.com', 'https://open.spotify.com'],
       objectSrc: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"]
     }
   },
@@ -38,7 +39,9 @@ app.use(express.json({ limit: '5mb' }));
 app.use('/api', rateLimit({ windowMs: 15 * 60000, max: 600, standardHeaders: true, legacyHeaders: false, message: { error: 'درخواست زیاد؛ بعداً تلاش کنید' } }));
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60000, max: 40, message: { error: 'تلاش‌های ورود زیاد است' } }));
 app.use('/api', A.originCheck, A.loadUser);
+app.use('/api', require('./routes/auth'));
 app.use('/api', require('./routes/user'));
+app.use('/api', require('./routes/edu'));
 app.use('/api', require('./routes/ai'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api', (req, res) => res.status(404).json({ error: 'مسیر یافت نشد' }));

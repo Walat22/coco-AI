@@ -92,6 +92,32 @@ CREATE TABLE IF NOT EXISTS api_errors(
   message TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+-- مهاجرت‌ها (روی دیتابیس موجود هم امن است)
+ALTER TABLE users ALTER COLUMN google_sub DROP NOT NULL;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS email_verified BOOLEAN NOT NULL DEFAULT false;
+UPDATE users SET email_verified=true WHERE google_sub IS NOT NULL AND email_verified=false;
+ALTER TABLE providers ADD COLUMN IF NOT EXISTS key_hint TEXT;
+ALTER TABLE models ADD COLUMN IF NOT EXISTS roles TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE models ADD COLUMN IF NOT EXISTS is_free BOOLEAN NOT NULL DEFAULT false;
+UPDATE models SET roles = CASE WHEN kind='text' THEN ARRAY['chat','teach'] ELSE ARRAY[kind] END WHERE roles='{}';
+ALTER TABLE chats ADD COLUMN IF NOT EXISTS section TEXT;
+ALTER TABLE chats ADD COLUMN IF NOT EXISTS grade TEXT;
+CREATE TABLE IF NOT EXISTS login_requests(
+  id TEXT PRIMARY KEY,
+  user_id INT REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS resources(
+  id SERIAL PRIMARY KEY,
+  section TEXT NOT NULL,
+  grade TEXT,
+  kind TEXT NOT NULL,
+  title TEXT NOT NULL,
+  url TEXT NOT NULL,
+  download_url TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 -- پلن‌های اولیه (قیمت‌ها فقط مقدار اولیه‌اند و از پنل توسعه‌دهنده قابل تغییرند)
 INSERT INTO plans(code,name,days,price,features,sort) VALUES
  ('weekly','هفتگی',7,20,ARRAY['دسترسی به چت و ابزارها'],1),

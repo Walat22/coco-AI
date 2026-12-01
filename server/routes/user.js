@@ -8,18 +8,6 @@ r.get('/config', ah(async (req, res) => {
   res.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || '', app: await db.setting('app', {}) });
 }));
 
-r.post('/auth/google', ah(async (req, res) => {
-  const cred = str(req.body && req.body.credential, 20, 4000);
-  if (!cred) return res.status(400).json({ error: 'اعتبارنامه گوگل ارسال نشده' });
-  let g;
-  try { g = await A.verifyGoogle(cred); } catch (e) { return res.status(401).json({ error: 'تأیید حساب گوگل ناموفق بود' }); }
-  let u = await db.one('SELECT * FROM users WHERE google_sub=$1', [g.sub]);
-  const isNew = !u;
-  if (!u) u = await db.one('INSERT INTO users(google_sub,email,name) VALUES($1,$2,$3) RETURNING *', [g.sub, g.email, g.name]);
-  if (u.status !== 'active') return res.status(403).json({ error: 'حساب شما مسدود شده است' });
-  A.setSession(res, u.id);
-  res.json({ ok: true, isNew });
-}));
 r.post('/auth/logout', (req, res) => { A.clearSession(res); res.json({ ok: true }); });
 
 r.get('/auth/me', ah(async (req, res) => {
