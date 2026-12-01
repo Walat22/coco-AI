@@ -150,7 +150,7 @@ r.post('/providers/:id/sync', ah(async (req, res) => { // دریافت فهرس�
   const x = await withKey(req, res); if (!x) return;
   try {
     const list = await P.listModels(x.p, x.key);
-    for (const m of list) await db.q('INSERT INTO models(provider_id,model_id,label,kind) VALUES($1,$2,$2,$3) ON CONFLICT DO NOTHING', [x.p.id, m.id, m.kind]);
+    for (const m of list) await db.q('INSERT INTO models(provider_id,model_id,label,kind) VALUES($1,$2,$2,$3) ON CONFLICT(provider_id,model_id) DO UPDATE SET kind=EXCLUDED.kind, enabled=true', [x.p.id, m.id, m.kind]);
     await log(req, 'provider.sync', { id: x.p.id, count: list.length });
     res.json({ ok: true, count: list.length, note: x.p.kind === 'replicate' ? 'Replicate فهرست عمومی ندارد؛ مدل‌ها را به شکل owner/name دستی اضافه کنید' : '' });
   } catch (e) { await db.q('INSERT INTO api_errors(provider_id,message) VALUES($1,$2)', [x.p.id, e.message.slice(0, 500)]); res.status(502).json({ error: e.message }); }
