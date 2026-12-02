@@ -1,5 +1,6 @@
 require('dotenv').config();
 const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
@@ -46,7 +47,8 @@ app.use('/api', require('./routes/support'));
 app.use('/api', require('./routes/ai'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api', (req, res) => res.status(404).json({ error: 'مسیر یافت نشد' }));
-app.use(express.static(path.join(__dirname, '..', 'public'), { maxAge: '1h', setHeaders: (res, p) => { if (/\.html$|sw\.js$/.test(p)) res.setHeader('Cache-Control', 'no-cache'); } }));
+// فایل‌های رابط کاربری همیشه با ETag بازبینی می‌شوند تا بعد از هر استقرار، نسخه جدید دیده شود
+app.use(express.static(path.join(__dirname, '..', 'public'), { setHeaders: (res, p) => { res.setHeader('Cache-Control', /\.(png|ico)$/.test(p) ? 'public, max-age=86400' : 'no-cache'); } }));
 app.use((err, req, res, next) => { // eslint-disable-line
   console.error(err);
   if (res.headersSent) return res.end();
@@ -55,11 +57,13 @@ app.use((err, req, res, next) => { // eslint-disable-line
 
 (async () => {
   try {
+    // مهاجرت خودکار دیتابیس (ایمن و تکرارپذیر): دیگر نیازی به اجرای دستی npm run migrate نیست
+    await db.q(fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8'));
     for (const id of Object.keys(PRESETS)) {
       const p = PRESETS[id];
       await db.q('INSERT INTO providers(id,name,kind,base_url) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING', [id, p.name, p.kind, p.base]);
     }
-  } catch (e) { console.error('دیتابیس آماده نیست؛ ابتدا «npm run migrate» را اجرا کنید:', e.message); process.exit(1); }
+  } catch (e) { console.error('دیتابیس آماده نیست یا مهاجرت ناموفق بود:', e.message); process.exit(1); }
   const port = process.env.PORT || 3000;
   app.listen(port, () => console.log('کوکو روی پورت ' + port + ' اجرا شد'));
 })();

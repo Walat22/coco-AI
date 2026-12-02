@@ -526,7 +526,7 @@ function settingsPage() {
 /* ---------- تم‌های مناسبتی متحرک (فعلاً: شب یلدا) ---------- */
 // برای افزودن مناسبت جدید: یک ورودی به SEASONS اضافه کنید (match = بازه تاریخ، c = رنگ حباب‌ها) و CSS آن را با کلاس th-نام بنویسید
 var SEASONS = {
-  yalda: { name: 'شب یلدا', c: '#ff4d5e', match: function (d) { return d.getMonth() === 11 && d.getDate() >= 14 && d.getDate() <= 27; } }
+  yalda: { name: 'شب یلدا', c: '#ff4d5e', match: function (d) { return d.getMonth() === 11 && d.getDate() <= 27; } }
 };
 var ACT_SEASON = null;
 function seasonFor(mode) {
