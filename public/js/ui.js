@@ -46,7 +46,7 @@ function go(m){document.body.className=document.body.className.replace(' open','
 function burst(el,e,c){var r=el.getBoundingClientRect(),x=e.clientX||r.left+r.width/2,y=e.clientY||r.top+r.height/2,i,b,g=document.createElement('div');g.className='rg';g.style.cssText='left:'+x+'px;top:'+y+'px;border-color:'+c;document.body.appendChild(g);setTimeout(function(){document.body.removeChild(g)},650);
  for(i=0;i<6;i++){b=document.createElement('div');b.className='bb';var s=6+Math.random()*10;b.style.cssText='left:'+x+'px;top:'+y+'px;width:'+s+'px;height:'+s+'px;background:'+c+';--x:'+((Math.random()-.5)*90)+'px;--y:'+(-20-Math.random()*70)+'px;animation-delay:'+(i*30)+'ms';document.body.appendChild(b);(function(q){setTimeout(function(){document.body.removeChild(q)},900)})(b)}
  var v=el.querySelector('svg');if(v){var p=v.parentNode,n=Math.floor(Math.random()*6);p.className=p.className.replace(/ ?go\d/,'');void p.offsetWidth;p.className+=' go'+n}}
-document.addEventListener('click',function(e){var t=e.target,b=t.closest?t.closest('[data-b]'):null;if(!b)return;burst(b,e,b.getAttribute('data-c')||'#6c5cff');
+document.addEventListener('click',function(e){var t=e.target,b=t.closest?t.closest('button,[data-b]'):null;if(!b)return;if(document.body.className.indexOf('lite')<0)burst(b,e,window.THEME_C||b.getAttribute('data-c')||'#6c5cff');
  var d=b.getAttribute.bind(b),a=d('data-act');
  if(d('data-i')!==null){feat(+d('data-i'),+d('data-k'))}
  else if(d('data-t')!==null){cur=+d('data-t');home()}
@@ -54,7 +54,7 @@ document.addEventListener('click',function(e){var t=e.target,b=t.closest?t.close
  else if(d('data-m')){setTimeout(function(){go(d('data-m'))},180)}
  else if(d('data-o')!==null){var s=b.parentNode.children,i;for(i=0;i<s.length;i++)s[i].className='opt';b.className='opt on'}
  else if(b.id==='mn'){document.body.className+=' open'}
- else if(b.id==='bell'){toast('اعلانی وجود ندارد')}
+ else if(b.id==='bell'){if(typeof ntfPage==='function')ntfPage();else toast('اعلانی وجود ندارد')}
  else if(a==='theme'){document.body.className=document.body.className.indexOf('dark')>-1?document.body.className.replace('dark','').replace(/\s+/g,' '):document.body.className+' dark';try{localStorage.setItem('nx',document.body.className.indexOf('dark')>-1?'d':'l')}catch(x){}}
  else if(a==='plans'){go('plans')}else if(a==='set'){go('set')}
 });

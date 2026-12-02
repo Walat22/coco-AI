@@ -42,6 +42,7 @@ app.use('/api', A.originCheck, A.loadUser);
 app.use('/api', require('./routes/auth'));
 app.use('/api', require('./routes/user'));
 app.use('/api', require('./routes/edu'));
+app.use('/api', require('./routes/support'));
 app.use('/api', require('./routes/ai'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api', (req, res) => res.status(404).json({ error: 'مسیر یافت نشد' }));

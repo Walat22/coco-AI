@@ -1,11 +1,13 @@
 const express = require('express');
 const db = require('../db');
 const A = require('../auth');
+const { decrypt } = require('../crypto');
 const { ah, int, str } = require('../util');
 const r = express.Router();
 
 r.get('/config', ah(async (req, res) => {
-  res.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || '', app: await db.setting('app', {}) });
+  const sc = await db.setting('search', {});
+  res.json({ googleClientId: process.env.GOOGLE_CLIENT_ID || '', app: await db.setting('app', {}), search: !!(sc.provider && sc.key_enc) });
 }));
 
 r.post('/auth/logout', (req, res) => { A.clearSession(res); res.json({ ok: true }); });
@@ -47,6 +49,21 @@ r.get('/payments', A.requireAuth, ah(async (req, res) => {
   res.json({ payments: p.rows });
 }));
 
+// تنظیمات درگاه‌ها از پنل توسعه‌دهنده (رمزنگاری‌شده در دیتابیس)
+async function gw(id) {
+  const g = await db.one('SELECT enabled,config_enc FROM gateways WHERE id=$1', [id]);
+  let cfg = {};
+  try { if (g && g.config_enc) cfg = JSON.parse(decrypt(g.config_enc)); } catch (e) { /* تنظیمات نامعتبر */ }
+  return { enabled: !!(g && g.enabled), cfg };
+}
+async function zpMerchant() {
+  const g = await gw('zarinpal');
+  return g.enabled && g.cfg.merchant_id ? g.cfg.merchant_id : (process.env.ZARINPAL_MERCHANT || '');
+}
+r.get('/pay/options', ah(async (req, res) => {
+  const my = await gw('myket');
+  res.json({ zarinpal: !!(await zpMerchant()), myket: my.enabled && !!my.cfg.package && !!my.cfg.token });
+}));
 // ---- پرداخت زرین‌پال: مبلغ همیشه از دیتابیس خوانده می‌شود، نه از کاربر ----
 const ZP = 'https://api.zarinpal.com/pg/v4/payment/';
 async function zp(path, body) {
@@ -54,7 +71,7 @@ async function zp(path, body) {
   return resp.json();
 }
 r.post('/pay/start', A.requireAuth, ah(async (req, res) => {
-  const merchant = process.env.ZARINPAL_MERCHANT;
+  const merchant = await zpMerchant();
   if (!merchant) return res.status(503).json({ error: 'درگاه پرداخت هنوز پیکربندی نشده است' });
   const planId = int(req.body && req.body.plan_id);
   const plan = planId && await db.one('SELECT * FROM plans WHERE id=$1 AND active', [planId]);
@@ -74,7 +91,7 @@ r.get('/pay/callback', ah(async (req, res) => {
   const pay = await db.one('SELECT * FROM payments WHERE authority=$1', [auth]);
   if (!pay) return home('failed');
   if (pay.status === 'paid') return home('ok');
-  const j = await zp('verify.json', { merchant_id: process.env.ZARINPAL_MERCHANT, amount: Number(pay.amount) * 10, authority: auth });
+  const j = await zp('verify.json', { merchant_id: await zpMerchant(), amount: Number(pay.amount) * 10, authority: auth });
   const code = j.data && j.data.code;
   if (code !== 100 && code !== 101) { await db.q("UPDATE payments SET status='failed' WHERE id=$1 AND status='pending'", [pay.id]); return home('failed'); }
   const client = await db.pool.connect();
@@ -86,6 +103,28 @@ r.get('/pay/callback', ah(async (req, res) => {
     await client.query('COMMIT');
   } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
   home('ok');
+}));
+
+// ---- مایکت (درون‌پرداخت APK): برنامه اندروید توکن خرید را می‌فرستد و سرور آن را مستقیم از مایکت تأیید می‌کند ----
+r.post('/pay/myket/verify', A.requireAuth, ah(async (req, res) => {
+  const g = await gw('myket');
+  if (!g.enabled || !g.cfg.package || !g.cfg.token) return res.status(503).json({ error: 'درگاه مایکت هنوز پیکربندی نشده است' });
+  const sku = str(req.body && req.body.sku, 1, 100), token = str(req.body && req.body.token, 1, 500);
+  const plan = sku && await db.one('SELECT * FROM plans WHERE sku=$1 AND active', [sku]);
+  if (!plan || !token) return res.status(400).json({ error: 'محصول یا توکن خرید نامعتبر است' });
+  const url = 'https://developer.myket.ir/api/applications/' + encodeURIComponent(g.cfg.package) + '/purchases/products/' + encodeURIComponent(sku) + '/tokens/' + encodeURIComponent(token);
+  let j = null, ok = false;
+  try { const x = await fetch(url, { headers: { 'X-Access-Token': g.cfg.token } }); ok = x.ok; j = await x.json(); } catch (e) { return res.status(502).json({ error: 'ارتباط با مایکت برقرار نشد' }); }
+  if (!ok || !j || j.purchaseState !== 0) return res.status(402).json({ error: 'خرید در مایکت تأیید نشد' });
+  const client = await db.pool.connect();
+  try {
+    await client.query('BEGIN');
+    const ins = await client.query("INSERT INTO payments(user_id,plan_id,amount,authority,status,gateway) VALUES($1,$2,$3,$4,'paid','myket') ON CONFLICT(authority) DO NOTHING RETURNING id", [req.user.id, plan.id, plan.price, 'myket:' + token]);
+    if (!ins.rowCount) { await client.query('ROLLBACK'); return res.status(409).json({ error: 'این خرید قبلاً ثبت شده است' }); }
+    const g2 = await A.grantPlan(req.user.id, plan.id, client);
+    await client.query('COMMIT');
+    res.json({ ok: true, ends_at: g2.end });
+  } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
 }));
 
 // ---- تاریخچه چت ----

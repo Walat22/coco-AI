@@ -118,6 +118,51 @@ CREATE TABLE IF NOT EXISTS resources(
   download_url TEXT,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE models ADD COLUMN IF NOT EXISTS status TEXT NOT NULL DEFAULT 'unverified';
+ALTER TABLE models ADD COLUMN IF NOT EXISTS last_error TEXT;
+ALTER TABLE models ADD COLUMN IF NOT EXISTS img_field TEXT;
+-- یک‌بار: مدل‌های فعال قبلی «تأییدشده» حساب می‌شوند تا لیست کاربران ناگهان خالی نشود (بعد از مهاجرت، «اعتبارسنجی مدل‌ها» را اجرا کنید)
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM settings WHERE key='m_status') THEN
+    UPDATE models SET status='ok' WHERE enabled;
+    INSERT INTO settings(key,value) VALUES('m_status','true');
+  END IF;
+END $$;
+CREATE TABLE IF NOT EXISTS tickets(
+  id SERIAL PRIMARY KEY,
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  reply TEXT,
+  status TEXT NOT NULL DEFAULT 'open',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  replied_at TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS notifications(
+  id SERIAL PRIMARY KEY,
+  user_id INT REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  body TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS push_subs(
+  id SERIAL PRIMARY KEY,
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT UNIQUE NOT NULL,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE users ADD COLUMN IF NOT EXISTS notif_seen INT NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS gateways(
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  enabled BOOLEAN NOT NULL DEFAULT false,
+  config_enc TEXT
+);
+INSERT INTO gateways(id,name) VALUES ('zarinpal','زرین‌پال (وب)'),('myket','مایکت (درون‌پرداخت APK)') ON CONFLICT DO NOTHING;
+ALTER TABLE plans ADD COLUMN IF NOT EXISTS sku TEXT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS gateway TEXT NOT NULL DEFAULT 'zarinpal';
 -- پلن‌های اولیه (قیمت‌ها فقط مقدار اولیه‌اند و از پنل توسعه‌دهنده قابل تغییرند)
 INSERT INTO plans(code,name,days,price,features,sort) VALUES
  ('weekly','هفتگی',7,20,ARRAY['دسترسی به چت و ابزارها'],1),

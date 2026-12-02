@@ -62,13 +62,10 @@ r.get('/auth/google/callback', ah(async (req, res) => {
       body: new URLSearchParams({ code: String(req.query.code), client_id: process.env.GOOGLE_CLIENT_ID, client_secret: process.env.GOOGLE_CLIENT_SECRET, redirect_uri: base() + '/api/auth/google/callback', grant_type: 'authorization_code' }).toString()
     });
     const j = await tr.json();
-    if (!j.id_token) {
-      console.error('[GOOGLE_TOKEN_ERROR]', tr.status, j.error || 'unknown', j.error_description || '');
-      throw new Error('no token');
-    }
+    if (!j.id_token) throw new Error('no token');
     g = await A.verifyGoogle(j.id_token);
     if (g.nonce !== st.n) throw new Error('nonce');
-  } catch (e) { console.error('[GOOGLE_AUTH_ERROR]', e.message); return res.status(401).send(page('تأیید حساب Google ناموفق بود')); }
+  } catch (e) { return res.status(401).send(page('تأیید حساب Google ناموفق بود')); }
   const u = await A.upsertGoogleUser(g);
   if (u.status !== 'active') return res.status(403).send(page('حساب شما مسدود شده است'));
   if (st.lid) { // مرورگر Chrome فقط نتیجه را برای برنامه ثبت می‌کند
