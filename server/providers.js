@@ -7,6 +7,9 @@ const PRESETS = {
   xai:       { name: 'xAI',           kind: 'openai',    base: 'https://api.x.ai/v1' },
   together:  { name: 'Together AI',   kind: 'openai',    base: 'https://api.together.xyz/v1' },
   cohere:    { name: 'Cohere',        kind: 'openai',    base: 'https://api.cohere.ai/compatibility/v1' },
+  openrouter:{ name: 'OpenRouter',   kind: 'openai',    base: 'https://openrouter.ai/api/v1' },
+  cloudflare:{ name: 'Cloudflare Workers AI', kind: 'cloudflare', base: 'https://api.cloudflare.com/client/v4/accounts/ACCOUNT_ID' },
+  pollinations:{ name: 'Pollinations',  kind: 'pollinations', base: 'https://gen.pollinations.ai/v1' },
   anthropic: { name: 'Anthropic Claude', kind: 'anthropic', base: 'https://api.anthropic.com/v1' },
   gemini:    { name: 'Google Gemini', kind: 'gemini',    base: 'https://generativelanguage.googleapis.com/v1beta' },
   replicate: { name: 'Replicate',     kind: 'replicate', base: 'https://api.replicate.com/v1' }
@@ -35,6 +38,7 @@ async function http(url, opt, ms) {
       let msg = body, code = '';
       try { const j = JSON.parse(body); const er = j.error || j; msg = (typeof er === 'string' ? er : er.message) || j.message || body; code = (er && (er.code || er.type)) || ''; } catch (e) {}
       const err = new Error(friendly(r.status, String(code), msg));
+      err.quota = String(code) === 'insufficient_quota' || (/credit|quota|billing|balance/i.test(String(msg)) && (r.status === 402 || r.status === 429));
       err.status = r.status; err.raw = 'HTTP ' + r.status + ': ' + body.slice(0, 300);
       throw err;
     }
@@ -44,6 +48,8 @@ async function http(url, opt, ms) {
     throw e;
   } finally { clearTimeout(t); }
 }
+const OA = (p) => p.kind === 'openai' || p.kind === 'cloudflare' || p.kind === 'pollinations';
+const oaBase = (p) => (p.kind === 'cloudflare' ? p.base_url + '/ai/v1' : p.base_url);
 const bearer = (k) => ({ Authorization: 'Bearer ' + k, 'Content-Type': 'application/json' });
 
 // فقط مدل‌هایی که برنامه واقعاً پشتیبانی می‌کند: چت متنی، تصویر (OpenAI-سازگار)، صوت/ویدئو (ثبت برای آینده/Replicate)
@@ -75,10 +81,28 @@ async function listModels(p, key) {
       return { id, kind: gen && !/imagen|veo|image|embedding|aqa|tts|live|native-audio/.test(id) ? 'text' : null };
     }).filter((m) => m.kind);
   }
+  if (p.kind === 'cloudflare') {
+    const KIND = { 'Text Generation': 'text', 'Text-to-Image': 'image', 'Text-to-Speech': 'audio', 'Automatic Speech Recognition': 'audio' };
+    try {
+      const j = await (await http(p.base_url + '/ai/models/search?per_page=100', { headers: bearer(key) })).json();
+      return (j.result || []).map((m) => ({ id: m.name, kind: KIND[m.task && m.task.name] || null })).filter((m) => m.id && m.kind);
+    } catch (e) { if (e.status === 401 || e.status === 403) throw e; }
+    return [{ id: '@cf/black-forest-labs/flux-1-schnell', kind: 'image' }, { id: '@cf/meta/llama-3.3-70b-instruct-fp8-fast', kind: 'text' }, { id: '@cf/meta/llama-3.1-8b-instruct', kind: 'text' }];
+  }
+  if (p.kind === 'pollinations') {
+    let out = [{ id: 'flux', kind: 'image' }, { id: 'turbo', kind: 'image' }];
+    try {
+      const j = await (await http(p.base_url + '/models', { headers: bearer(key) })).json();
+      const arr = Array.isArray(j) ? j : (j.data || []);
+      out = out.concat(arr.filter((m) => m && m.id).map((m) => ({ id: m.id, kind: classify(m.id) })).filter((m) => m.kind));
+    } catch (e) { if (e.status === 401 || e.status === 403) throw e; }
+    return out;
+  }
   return []; // Replicate: مدل‌ها دستی (owner/name) اضافه می‌شوند
 }
 async function testConnection(p, key) {
   if (p.kind === 'replicate') { await http(p.base_url + '/account', { headers: bearer(key) }); return 'ok'; }
+  if (p.kind === 'cloudflare') { await http(p.base_url + '/ai/models/search?per_page=1', { headers: bearer(key) }); return 'ok'; }
   await listModels(p, key);
   return 'ok';
 }
@@ -98,10 +122,10 @@ async function* sse(resp) {
 }
 // متن را به‌صورت رشته و پایان ناقص (طول) را به‌صورت { truncated: true } برمی‌گرداند
 async function* streamChat(p, key, model, messages, system) {
-  if (p.kind === 'openai') {
+  if (OA(p)) {
     const body = { model, messages: system ? [{ role: 'system', content: system }].concat(messages) : messages, stream: true };
     if (p.id !== 'openai') { body.max_tokens = 4096; body.temperature = 0.5; } // مدل‌های جدید OpenAI این پارامترها را نمی‌پذیرند
-    const r = await http(p.base_url + '/chat/completions', { method: 'POST', headers: bearer(key), body: JSON.stringify(body) }, 120000);
+    const r = await http(oaBase(p) + '/chat/completions', { method: 'POST', headers: bearer(key), body: JSON.stringify(body) }, 120000);
     for await (const d of sse(r)) {
       try { const ch = JSON.parse(d).choices[0]; if (ch.delta && ch.delta.content) yield ch.delta.content; if (ch.finish_reason === 'length') yield { truncated: true }; } catch (e) {}
     }
@@ -132,7 +156,23 @@ function imgSize(model, ratio) {
   return null;
 }
 async function genImage(p, key, model, prompt, ratio, small) {
-  if (p.kind !== 'openai') throw new Error('تولید تصویر مستقیم فقط برای ارائه‌دهندگان سازگار با OpenAI فعال است');
+  if (p.kind === 'cloudflare') { // Workers AI: خروجی base64 (یا تصویر خام)
+    const r = await http(p.base_url + '/ai/run/' + model, { method: 'POST', headers: bearer(key), body: JSON.stringify({ prompt: prompt.slice(0, 2000), steps: 4 }) }, 120000);
+    const ct = r.headers.get('content-type') || '';
+    if (/^image\//.test(ct)) return { b64: Buffer.from(await r.arrayBuffer()).toString('base64'), mime: ct };
+    const j = await r.json(), x = j.result || j;
+    if (!x.image) throw new Error('پاسخ تصویر خالی بود');
+    return { b64: x.image, mime: 'image/jpeg' };
+  }
+  if (p.kind === 'pollinations') {
+    const dim = { '1:1': [1024, 1024], '16:9': [1280, 720], '9:16': [720, 1280] }[ratio] || [1024, 1024];
+    const u = p.base_url.replace(/\/v1$/, '') + '/image/' + encodeURIComponent(prompt.slice(0, 1500)) + '?model=' + encodeURIComponent(model) + '&width=' + (small ? 512 : dim[0]) + '&height=' + (small ? 512 : dim[1]) + '&nologo=true';
+    const r = await http(u, { headers: { Authorization: 'Bearer ' + key } }, 150000);
+    const ct = r.headers.get('content-type') || 'image/jpeg';
+    if (!/^image\//.test(ct)) throw new Error('پاسخ تصویر نامعتبر بود');
+    return { b64: Buffer.from(await r.arrayBuffer()).toString('base64'), mime: ct };
+  }
+  if (p.kind !== 'openai') throw new Error('تولید تصویر مستقیم برای این ارائه‌دهنده پشتیبانی نمی‌شود');
   const body = { model, prompt, n: 1 };
   const size = small && /dall-e-2/i.test(model) ? '256x256' : imgSize(model, ratio);
   if (size) body.size = size;
@@ -140,18 +180,49 @@ async function genImage(p, key, model, prompt, ratio, small) {
   const j = await (await http(p.base_url + '/images/generations', { method: 'POST', headers: bearer(key), body: JSON.stringify(body) }, 150000)).json();
   const d = j.data && j.data[0];
   if (!d) throw new Error('پاسخ تصویر خالی بود');
-  if (d.b64_json) return { b64: d.b64_json };
+  if (d.b64_json) return { b64: d.b64_json, mime: 'image/png' };
   if (!d.url) throw new Error('پاسخ تصویر نامعتبر بود');
   const img = await http(d.url, {}, 60000); // فقط عبور موقت از حافظه؛ روی سرور ذخیره نمی‌شود
-  return { b64: Buffer.from(await img.arrayBuffer()).toString('base64') };
+  return { b64: Buffer.from(await img.arrayBuffer()).toString('base64'), mime: img.headers.get('content-type') || 'image/png' };
+}
+// متن به گفتار (سازگار با OpenAI: OpenAI، Pollinations و ...)
+async function tts(p, key, model, text, voice) {
+  if (!OA(p) || p.kind === 'cloudflare') throw new Error('متن به گفتار برای این ارائه‌دهنده پشتیبانی نمی‌شود');
+  const r = await http(oaBase(p) + '/audio/speech', { method: 'POST', headers: bearer(key), body: JSON.stringify({ model, input: String(text).slice(0, 2000), voice: voice || (p.id === 'pollinations' ? 'nova' : 'alloy'), response_format: 'mp3' }) }, 90000);
+  return { b64: Buffer.from(await r.arrayBuffer()).toString('base64'), mime: 'audio/mpeg' };
+}
+// گفتار به متن (Whisper سازگار با OpenAI؛ Groq سهمیه رایگان دارد)
+async function stt(p, key, model, buf, mime, lang) {
+  if (!OA(p) || p.kind === 'cloudflare') throw new Error('گفتار به متن برای این ارائه‌دهنده پشتیبانی نمی‌شود');
+  const fd = new FormData();
+  fd.append('file', new Blob([buf], { type: mime || 'audio/webm' }), 'audio.' + (/wav/.test(mime) ? 'wav' : /mp4|m4a/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm'));
+  fd.append('model', model); fd.append('response_format', 'json');
+  if (lang) fd.append('language', lang);
+  const r = await http(oaBase(p) + '/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: fd }, 120000);
+  const j = await r.json();
+  return { text: String(j.text || '').trim() };
+}
+function silentWav() {
+  const n = 8000, b = Buffer.alloc(44 + n * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(16000, 24); b.writeUInt32LE(32000, 28); b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+  return b;
 }
 // آزمایش واقعی مدل (برای حذف مدل‌های ناکارآمد)
-async function testModel(p, key, kind, model) {
+async function testModel(p, key, kind, model, roles) {
+  roles = roles || [];
+  if (p.kind === 'replicate') {
+    if (kind === 'video') { const e = new Error('ویدئو هزینه دارد و با آزمایش خودکار بررسی نمی‌شود'); e.skipped = true; throw e; }
+    const input = kind === 'audio' ? { text: 'hello', prompt: 'hello' } : { prompt: 'a simple red circle' };
+    const o = await replicateRun(p, key, model, input, 100000);
+    if (!o) throw new Error('خروجی خالی بود');
+    return true;
+  }
   if (kind === 'text') {
-    if (p.kind === 'openai') {
+    if (OA(p)) {
       const body = { model, messages: [{ role: 'user', content: 'سلام' }] };
       if (p.id === 'openai') body.max_completion_tokens = 20; else body.max_tokens = 16;
-      const j = await (await http(p.base_url + '/chat/completions', { method: 'POST', headers: bearer(key), body: JSON.stringify(body) }, 60000)).json();
+      const j = await (await http(oaBase(p) + '/chat/completions', { method: 'POST', headers: bearer(key), body: JSON.stringify(body) }, 60000)).json();
       if (!j.choices || !j.choices[0]) throw new Error('پاسخ نامعتبر');
     } else if (p.kind === 'anthropic') {
       await http(p.base_url + '/messages', { method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' }, body: JSON.stringify({ model, max_tokens: 16, messages: [{ role: 'user', content: 'سلام' }] }) }, 60000);
@@ -161,6 +232,11 @@ async function testModel(p, key, kind, model) {
     return true;
   }
   if (kind === 'image') { await genImage(p, key, model, 'a simple red circle on white background', '1:1', true); return true; }
+  if (kind === 'audio') {
+    const isTts = roles.indexOf('tts') > -1 || /tts|speech|melo|kokoro|playai|orpheus/i.test(model);
+    if (isTts) { await tts(p, key, model, 'سلام'); return true; }
+    await stt(p, key, model, silentWav(), 'audio/wav', 'fa'); return true;
+  }
   const e = new Error('این نوع مدل با آزمایش خودکار بررسی نمی‌شود'); e.skipped = true; throw e;
 }
 async function replicateStart(p, key, model, input) {
@@ -172,4 +248,14 @@ async function replicateStatus(p, key, id) {
   const out = Array.isArray(j.output) ? j.output[0] : j.output;
   return { status: j.status, output: typeof out === 'string' ? out : null, error: j.error ? String(j.error).slice(0, 200) : null };
 }
-module.exports = { PRESETS, listModels, testConnection, testModel, streamChat, genImage, replicateStart, replicateStatus, http };
+async function replicateRun(p, key, model, input, maxMs) {
+  const st = await replicateStart(p, key, model, input), t0 = Date.now();
+  for (;;) {
+    await new Promise((r) => setTimeout(r, 2500));
+    const s2 = await replicateStatus(p, key, st.id);
+    if (s2.status === 'succeeded') return s2.output;
+    if (s2.status === 'failed' || s2.status === 'canceled') throw new Error('تولید ناموفق بود' + (s2.error ? ': ' + s2.error : ''));
+    if (Date.now() - t0 > (maxMs || 90000)) throw new Error('زمان انتظار تمام شد');
+  }
+}
+module.exports = { tts, stt, silentWav, replicateRun, PRESETS, listModels, testConnection, testModel, streamChat, genImage, replicateStart, replicateStatus, http };

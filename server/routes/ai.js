@@ -38,7 +38,7 @@ async function resCtx(section, grade) {
 async function resolve(modelId, kind) {
   const id = int(modelId);
   if (!id) return { error: 'مدلی انتخاب نشده است', stale: true };
-  const m = await db.one(`SELECT m.id,m.model_id,m.kind,m.enabled,m.status,m.img_field,p.id AS pid,p.name AS pname,p.kind AS pkind,p.base_url,p.api_key_enc,p.enabled AS penabled
+  const m = await db.one(`SELECT m.id,m.model_id,m.kind,m.enabled,m.status,m.img_field,m.txt_field,m.roles,p.id AS pid,p.name AS pname,p.kind AS pkind,p.base_url,p.api_key_enc,p.enabled AS penabled
     FROM models m JOIN providers p ON p.id=m.provider_id WHERE m.id=$1`, [id]);
   if (!m) return { error: 'این مدل دیگر وجود ندارد؛ فهرست مدل‌ها تازه شد', stale: true };
   if (!m.enabled || m.status === 'failed') return { error: 'این مدل در دسترس نیست؛ فهرست مدل‌ها تازه شد', stale: true };
@@ -47,7 +47,7 @@ async function resolve(modelId, kind) {
   if (kind && m.kind !== kind) return { error: 'نوع این مدل با این قابلیت سازگار نیست' };
   let key;
   try { key = decrypt(m.api_key_enc); } catch (e) { return { error: 'کلید ذخیره‌شده قابل خواندن نیست؛ توسعه‌دهنده باید دوباره ثبتش کند' }; }
-  return { id: m.id, p: { id: m.pid, kind: m.pkind, base_url: m.base_url }, model: m.model_id, key, mkind: m.kind, imgField: m.img_field };
+  return { id: m.id, p: { id: m.pid, kind: m.pkind, base_url: m.base_url }, model: m.model_id, key, mkind: m.kind, imgField: m.img_field, txtField: m.txt_field, roles: m.roles };
 }
 // انتخاب خودکار: بهترین مدل رایگان تأییدشده برای کاربرد (chat / teach / code ...)
 async function pickModel(role) {
@@ -66,13 +66,14 @@ async function access(user) {
 const logErr = (pid, e) => db.q('INSERT INTO api_errors(provider_id,message) VALUES($1,$2)', [pid, String(e.raw || e.message).slice(0, 500)]).catch(() => {});
 // مدلی که واقعاً وجود ندارد/کار نمی‌کند خودکار از دسترس خارج می‌شود (خطای اعتبار و محدودیت نرخ شامل نمی‌شود)
 async function maybeFail(m, e) {
+  if (e && e.quota) { await db.q("UPDATE models SET status='nocredit',enabled=false,last_error=$1 WHERE provider_id=$2 AND status='ok'", [String(e.message).slice(0, 200), m.p.id]).catch(() => {}); return; }
   if (e && (e.status === 404 || (e.status === 400 && /model|does not exist|not supported|not found|unsupported/i.test(e.raw || '')))) {
     await db.q("UPDATE models SET status='failed',enabled=false,last_error=$1 WHERE id=$2", [String(e.raw || e.message).slice(0, 300), m.id]).catch(() => {});
   }
 }
 
 r.get('/models', A.requireAuth, ah(async (req, res) => {
-  const m = await db.q(`SELECT m.id,m.label,m.kind,m.is_default,m.is_free,m.roles,p.name AS provider,p.key_hint FROM models m JOIN providers p ON p.id=m.provider_id
+  const m = await db.q(`SELECT m.id,m.label,m.kind,m.is_default,m.is_free,m.roles,p.name AS provider,p.key_hint,p.kind AS pkind FROM models m JOIN providers p ON p.id=m.provider_id
     WHERE m.enabled AND m.status='ok' AND p.enabled AND p.api_key_enc IS NOT NULL ORDER BY m.is_default DESC, m.is_free DESC, p.name, m.label`);
   res.json({ models: m.rows });
 }));
@@ -182,7 +183,8 @@ r.post('/media/start', A.requireAuth, lim(10), ah(async (req, res) => {
   if (m.p.kind !== 'replicate') return res.status(400).json({ error: 'ویدئو فقط با مدل‌های Replicate پشتیبانی می‌شود' });
   const deny = await access(req.user);
   if (deny) return res.status(deny.code).json({ error: deny.msg });
-  const input = { prompt };
+  const input = {};
+  input[m.txtField || 'prompt'] = prompt;
   EXTRA.forEach((k) => {
     const v = b.extra && b.extra[k];
     if (typeof v !== 'string' || v.length > 20) return;
@@ -208,6 +210,29 @@ r.get('/media/fetch', A.requireAuth, ah(async (req, res) => {
   if (!up.ok) return res.status(502).end();
   res.set('Content-Type', up.headers.get('content-type') || 'application/octet-stream');
   Readable.fromWeb(up.body).pipe(res);
+}));
+// ---- صدا: متن به گفتار و گفتار به متن ----
+r.post('/audio/tts', A.requireAuth, lim(15), ah(async (req, res) => {
+  const text = str(req.body && req.body.text, 1, 2000);
+  if (!text) return res.status(400).json({ error: 'متن را وارد کنید' });
+  const m = await resolve(req.body.model_id, 'audio');
+  if (m.error) return res.status(400).json({ error: m.error, refresh: !!m.stale });
+  const deny = await access(req.user);
+  if (deny) return res.status(deny.code).json({ error: deny.msg });
+  try { res.json(await P.tts(m.p, m.key, m.model, text, typeof req.body.voice === 'string' && /^[a-z]{3,20}$/.test(req.body.voice) ? req.body.voice : undefined)); }
+  catch (e) { await logErr(m.p.id, e); await maybeFail(m, e); res.status(502).json({ error: e.message }); }
+}));
+r.post('/audio/stt', A.requireAuth, lim(15), ah(async (req, res) => {
+  const mm = /^data:(audio\/[\w.+-]+)(?:;[^,]*)?;base64,([A-Za-z0-9+/=]+)$/.exec(String(req.body && req.body.audio || ''));
+  if (!mm) return res.status(400).json({ error: 'فایل صوتی نامعتبر است' });
+  const buf = Buffer.from(mm[2], 'base64');
+  if (buf.length < 800 || buf.length > 4 * 1024 * 1024) return res.status(400).json({ error: 'حجم صدا نامعتبر است (حداکثر حدود ۲ دقیقه)' });
+  const m = await resolve(req.body.model_id, 'audio');
+  if (m.error) return res.status(400).json({ error: m.error, refresh: !!m.stale });
+  const deny = await access(req.user);
+  if (deny) return res.status(deny.code).json({ error: deny.msg });
+  try { res.json(await P.stt(m.p, m.key, m.model, buf, mm[1], 'fa')); }
+  catch (e) { await logErr(m.p.id, e); await maybeFail(m, e); res.status(502).json({ error: e.message }); }
 }));
 // تصویر آموزشی برای نمایش داخل چت (Wikimedia Commons)
 r.get('/edu/image', A.requireAuth, lim(40), ah(async (req, res) => {

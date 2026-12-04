@@ -128,6 +128,14 @@ DO $$ BEGIN
     INSERT INTO settings(key,value) VALUES('m_status','true');
   END IF;
 END $$;
+ALTER TABLE models ADD COLUMN IF NOT EXISTS txt_field TEXT;
+-- یک‌بار: وضعیت‌های «سالم» قدیمی (که واقعاً آزمایش نشده بودند) دوباره بررسی شوند؛ بعد از استقرار اعتبارسنجی خودکار انجام می‌شود
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM settings WHERE key='m_status2') THEN
+    UPDATE models SET status='unverified' WHERE status='ok' AND provider_id<>'replicate';
+    INSERT INTO settings(key,value) VALUES('m_status2','true');
+  END IF;
+END $$;
 CREATE TABLE IF NOT EXISTS tickets(
   id SERIAL PRIMARY KEY,
   user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

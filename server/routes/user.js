@@ -62,7 +62,7 @@ async function zpMerchant() {
 }
 r.get('/pay/options', ah(async (req, res) => {
   const my = await gw('myket');
-  res.json({ zarinpal: !!(await zpMerchant()), myket: my.enabled && !!my.cfg.package && !!my.cfg.token });
+  res.json({ zarinpal: !!(await zpMerchant()), myket: my.enabled && !!my.cfg.package && !!my.cfg.token, myket_key: my.cfg.rsa_public || '' }); // کلید عمومی RSA برای APK است و محرمانه نیست
 }));
 // ---- پرداخت زرین‌پال: مبلغ همیشه از دیتابیس خوانده می‌شود، نه از کاربر ----
 const ZP = 'https://api.zarinpal.com/pg/v4/payment/';

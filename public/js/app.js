@@ -26,10 +26,13 @@ function roleFor(t) { if (/برنامه|کد/.test(t)) return 'code'; if (/آم�
 function mById(id) { var i; for (i = 0; i < MODELS.length; i++) if (MODELS[i].id === +id) return MODELS[i]; return null; }
 function edsOf(id) { var i; for (i = 0; i < EDS.length; i++) if (EDS[i].id === id) return EDS[i]; return { name: '', grades: [] }; }
 // انتخاب‌گر کوچک مدل؛ مدل پیش‌فرض بر اساس «کاربرد» خودکار انتخاب می‌شود
-function mp(kind, id, role) {
-  var a = modelsOf(kind), cur = PICK[id] && mById(PICK[id]);
+var ROLEF = {};
+function lst(kind, id) { var a = modelsOf(kind); if (ROLEF[id]) a = a.filter(function (m) { return (m.roles || []).indexOf(ROLEF[id]) > -1; }); return a; }
+function mp(kind, id, role, strict) {
+  if (strict) ROLEF[id] = role; else delete ROLEF[id];
+  var a = lst(kind, id), cur = PICK[id] && mById(PICK[id]);
   if (!a.length) { delete PICK[id]; return '<div class="mp off" id="' + id + '">مدلی فعال نیست</div>'; }
-  if (!cur || cur.kind !== kind) {
+  if (!cur || cur.kind !== kind || a.indexOf(cur) < 0) {
     var c = role ? a.filter(function (m) { return (m.roles || []).indexOf(role) > -1; }) : a;
     if (!c.length) c = a;
     cur = c.filter(function (m) { return m.is_default && m.is_free; })[0] || c.filter(function (m) { return m.is_free; })[0] || c.filter(function (m) { return m.is_default; })[0] || c[0]; PICK[id] = cur.id;
@@ -39,7 +42,7 @@ function mp(kind, id, role) {
 function getPick(id) { return PICK[id] ? String(PICK[id]) : ''; }
 function openSheet(kind, pid) {
   var h = '<div class="sh-t">انتخاب مدل</div>';
-  modelsOf(kind).forEach(function (m) {
+  lst(kind, pid).forEach(function (m) {
     h += '<button class="sh-i' + (+getPick(pid) === m.id ? ' on' : '') + '" data-do="mppick" data-id="' + m.id + '" data-pid="' + pid + '"><span class="l1"><b>' + esc(m.label) + '</b>' + badge(m) + '</span><span class="l2">' + esc(m.provider) + ' · کلید ' + (m.key_hint ? '••••' + esc(m.key_hint) : '—') + '</span><span class="l3">' + (m.roles || []).map(function (r) { return '<i class="rl">' + esc(RL[r] || r) + '</i>'; }).join('') + '</span></button>';
   });
   $('sh').innerHTML = '<div class="sh-bg" data-do="shclose"></div><div class="sh-b">' + h + '</div>'; $('sh').className = 'open';
@@ -112,10 +115,19 @@ function kindOf(i, k) {
   if (t === 'چت هوش مصنوعی') return 'chat';
   if (t === 'ساخت تصویر از متن') return 'image';
   if (t === 'ویدئو از متن' || t === 'ویدئو از تصویر') return 'video';
+  if (t === 'متن به گفتار' || t === 'تولید صدا') return 'tts';
+  if (t === 'گفتار به متن') return 'stt';
   if (TP[t]) return 'text';
   return 'pending';
 }
-function live(i, k) { var d = kindOf(i, k); if (d === 'pending') return false; return modelsOf(d === 'chat' ? 'text' : d).length > 0 && !!ME; }
+var SRC = window.SpeechRecognition || window.webkitSpeechRecognition;
+function audioHas(r) { return MODELS.some(function (m) { return m.kind === 'audio' && (m.roles || []).indexOf(r) > -1; }); }
+function live(i, k) {
+  var d = kindOf(i, k); if (d === 'pending' || !ME) return false;
+  if (d === 'tts') return !!window.speechSynthesis || audioHas('tts');
+  if (d === 'stt') return !!SRC || audioHas('stt');
+  return modelsOf(d === 'chat' ? 'text' : d).length > 0;
+}
 cards = function (i) {
   var h = '<div class="grid">', k, c = CT[i];
   for (k = 0; k < c.f.length; k++) {
@@ -236,13 +248,15 @@ function drawFeat(i, k) {
   if (kd === 'chat') { go('chat'); return; }
   var h = head(i, k);
   if (kd === 'pending') { $('p-feat').innerHTML = h + '<div class="note">این قابلیت هنوز پیاده‌سازی/متصل نشده است: «در انتظار اتصال سرویس». فعال‌نما نشده است.</div>'; show('feat'); return; }
-  var mk = kd === 'text' ? 'text' : kd, none = !modelsOf(mk).length;
+  var vo = kd === 'tts' || kd === 'stt', mk = kd === 'text' ? 'text' : vo ? 'audio' : kd, none = !modelsOf(mk).length && !vo;
   if (none) h += '<div class="note">مدل فعالی برای این قابلیت وجود ندارد: «در انتظار اتصال سرویس».' + (kd === 'video' ? ' (ویدئو از طریق Replicate)' : '') + '</div>';
-  h += '<div class="box">' + mp(mk, 'fm', kd === 'text' ? roleFor(CT[i].f[k][0]) : null);
+  h += '<div class="box">' + (vo ? '<small style="color:var(--mu);display:block;margin-bottom:6px">می‌توانید بدون مدل، با امکانات رایگان خود دستگاه کار کنید.</small>' : '') + mp(mk, 'fm', kd === 'text' ? roleFor(CT[i].f[k][0]) : (vo ? kd : null), vo);
   if (kd === 'text') h += '<textarea id="fp" placeholder="متن یا درخواست خود را بنویسید"></textarea><div class="pair"><button class="btn g" data-b data-c="#2ec4b6" data-do="attach2">پیوست فایل متنی</button><button class="btn" data-b data-c="' + CT[i].c + '" data-do="textrun">اجرا</button></div>';
   if (kd === 'image') h += '<textarea id="fp" placeholder="تصویر را توصیف کنید"></textarea><h3>نسبت تصویر</h3>' + opts(['1:1', '16:9', '9:16'], 0).replace(/data-o/g, 'data-o data-g="size"') + '<button class="btn" data-b data-c="' + CT[i].c + '" data-do="imggen">تولید</button>';
   if (kd === 'video') h += '<textarea id="fp" placeholder="ویدئو را توصیف کنید"></textarea><h3>نسبت تصویر</h3>' + opts(['16:9', '9:16', '1:1'], 0).replace(/data-o/g, 'data-o data-g="size"') + '<h3>مدت (ثانیه؛ بسته به مدل)</h3>' + opts(['5', '10'], 0).replace(/data-o/g, 'data-o data-g="dur"') +
     '<button class="btn g" style="margin-bottom:10px" data-b data-c="#ff9a3c" data-do="refpick" id="refb">' + (kd === 'video' && CT[i].f[k][0] === 'ویدئو از تصویر' ? 'آپلود تصویر مرجع (لازم)' : 'آپلود تصویر مرجع (اختیاری)') + '</button><button class="btn" data-b data-c="' + CT[i].c + '" data-do="vidgen">تولید</button>';
+  if (kd === 'tts') h += '<textarea id="fp" placeholder="متنی که می‌خواهید خوانده شود"></textarea><div class="pair"><button class="btn g" data-b data-c="#2ec4b6" data-do="ttsdev">با صدای دستگاه (رایگان)</button><button class="btn" data-b data-c="#2ec4b6" data-do="ttsgen">ساخت فایل صوتی</button></div>';
+  if (kd === 'stt') h += '<div class="pair"><button class="btn" id="recb" data-b data-c="#2ec4b6" data-do="sttstart">شروع ضبط</button><button class="btn g" id="srb" data-b data-c="#4c8dff" data-do="srstart">تشخیص با دستگاه (رایگان)</button></div><textarea id="sttout" placeholder="متن تشخیص‌داده‌شده اینجا می‌آید" style="margin-top:10px"></textarea><button class="btn g" data-b data-c="#6c5cff" data-do="sttcopy">کپی متن</button>';
   h += '</div><div class="box" id="out" style="display:none"></div>';
   $('p-feat').innerHTML = h; show('feat'); REF = null;
 }
@@ -267,34 +281,88 @@ function outLoad(msgs) {
 function showResult(blob, kind, name) {
   LAST = { blob: blob, name: name, kind: kind };
   var u = URL.createObjectURL(blob);
+  if (kind === 'audio') { outBox('<audio class="aud" controls src="' + u + '"></audio><div class="pair" style="margin-top:10px"><button class="btn g" data-b data-c="#2ec4b6" data-do="rsave">ذخیره در دستگاه</button><button class="btn g" data-b data-c="#4c8dff" data-do="rdl">دانلود</button><button class="btn g" data-b data-c="#ff5c8a" data-do="rregen">تولید مجدد</button></div>'); return; }
   outBox((kind === 'video' ? '<div class="pw"><video class="vid" controls playsinline src="' + u + '"></video><button class="fsb" data-do="fs" aria-label="تمام‌صفحه">' + ic('full') + '</button></div>' : '<div class="res" style="border:0;padding:0"><img src="' + u + '" alt=""></div>') +
     '<div class="pair" style="margin-top:10px"><button class="btn g" data-b data-c="#2ec4b6" data-do="rsave">ذخیره در دستگاه</button><button class="btn g" data-b data-c="#4c8dff" data-do="rdl">دانلود</button><button class="btn g" data-b data-c="#ff5c8a" data-do="rregen">تولید مجدد</button></div>');
 }
+function repGen(mid, prompt, extra, kind, name, msgs) { // Replicate: شروع ← پیگیری ← دریافت فایل
+  outLoad(msgs);
+  var fail = function (e) { outBox('<div class="note">' + esc(e.message) + '</div>'); };
+  api('POST', '/api/media/start', { model_id: +mid, prompt: prompt, extra: extra }).then(function (j) {
+    var tries = 0;
+    (function poll() {
+      if (++tries > 240) { outBox('<div class="note">زمان انتظار تمام شد</div>'); return; }
+      setTimeout(function () {
+        api('GET', '/api/media/status?model_id=' + mid + '&id=' + encodeURIComponent(j.id)).then(function (s2) {
+          if (s2.status === 'succeeded' && s2.output) {
+            return fetch('/api/media/fetch?url=' + encodeURIComponent(s2.output), { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('دریافت فایل ناموفق بود'); return r.blob(); }).then(function (b) { showResult(b, kind, name); });
+          }
+          if (s2.status === 'failed' || s2.status === 'canceled') { outBox('<div class="note">تولید ناموفق بود' + (s2.error ? ': ' + esc(s2.error) : '') + '</div>'); return; }
+          poll();
+        }).catch(fail);
+      }, 3000);
+    })();
+  }).catch(fail);
+}
 function imgGen() {
   var p = $('fp').value.trim(), mid = getPick('fm'); if (!p || !mid) { toast(mid ? 'توضیحات را بنویسید' : 'مدلی در دسترس نیست'); return; }
-  outLoad(['در حال ساخت تصویر...', 'رنگ‌ها و نورها ترکیب می‌شوند', 'جزئیات اضافه می‌شود', 'لمس نهایی...']);
-  api('POST', '/api/image', { model_id: +mid, prompt: p, ratio: sel('size') }).then(function (j) { showResult(b64blob(j.b64, 'image/png'), 'image', 'coco-' + Date.now() + '.png'); }).catch(function (e) { outBox('<div class="note">' + esc(e.message) + '</div>'); });
+  var m = mById(mid), msgs = ['در حال ساخت تصویر...', 'رنگ‌ها و نورها ترکیب می‌شوند', 'جزئیات اضافه می‌شود', 'لمس نهایی...'];
+  if (m && m.pkind === 'replicate') { repGen(mid, p, { aspect_ratio: sel('size') }, 'image', 'coco-' + Date.now() + '.png', msgs); return; }
+  outLoad(msgs);
+  api('POST', '/api/image', { model_id: +mid, prompt: p, ratio: sel('size') }).then(function (j) { showResult(b64blob(j.b64, j.mime || 'image/png'), 'image', 'coco-' + Date.now() + (/jpe?g/.test(j.mime || '') ? '.jpg' : '.png')); }).catch(function (e) { outBox('<div class="note">' + esc(e.message) + '</div>'); });
 }
 function vidGen() {
   var p = $('fp').value.trim(), mid = getPick('fm'); if (!p || !mid) { toast(mid ? 'توضیحات را بنویسید' : 'مدلی در دسترس نیست'); return; }
   if (CT[CUR.i].f[CUR.k][0] === 'ویدئو از تصویر' && !REF) { toast('تصویر مرجع را انتخاب کنید'); return; }
   var ex = { aspect_ratio: sel('size'), duration: sel('dur') }; if (REF) ex.image = REF;
-  outLoad(['درخواست ارسال شد...', 'صحنه‌ها آماده می‌شوند', 'فریم‌ها ساخته می‌شوند (ممکن است چند دقیقه طول بکشد)', 'در حال کنار هم چیدن ویدئو']);
-  api('POST', '/api/media/start', { model_id: +mid, prompt: p, extra: ex }).then(function (j) {
-    var tries = 0;
-    (function poll() {
-      if (++tries > 200) { outBox('<div class="note">زمان انتظار تمام شد</div>'); return; }
-      setTimeout(function () {
-        api('GET', '/api/media/status?model_id=' + mid + '&id=' + encodeURIComponent(j.id)).then(function (s) {
-          if (s.status === 'succeeded' && s.output) {
-            return fetch('/api/media/fetch?url=' + encodeURIComponent(s.output), { credentials: 'same-origin' }).then(function (r) { if (!r.ok) throw new Error('دریافت فایل ناموفق بود'); return r.blob(); }).then(function (b) { showResult(b, 'video', 'coco-' + Date.now() + '.mp4'); });
-          }
-          if (s.status === 'failed' || s.status === 'canceled') { outBox('<div class="note">تولید ناموفق بود' + (s.error ? ': ' + esc(s.error) : '') + '</div>'); return; }
-          poll();
-        }).catch(function (e) { outBox('<div class="note">' + esc(e.message) + '</div>'); });
-      }, 3000);
-    })();
-  }).catch(function (e) { outBox('<div class="note">' + esc(e.message) + '</div>'); });
+  repGen(mid, p, ex, 'video', 'coco-' + Date.now() + '.mp4', ['درخواست ارسال شد...', 'صحنه‌ها آماده می‌شوند', 'فریم‌ها ساخته می‌شوند (ممکن است چند دقیقه طول بکشد)', 'در حال کنار هم چیدن ویدئو']);
+}
+function ttsGen() {
+  var t = $('fp').value.trim(), mid = getPick('fm');
+  if (!t) { toast('متن را بنویسید'); return; }
+  if (!mid) { toast('مدل صوتی فعال نیست؛ از «با صدای دستگاه» استفاده کنید'); return; }
+  var m = mById(mid), msgs = ['در حال ساخت صدا...', 'گفتار آماده می‌شود', 'لمس نهایی...'];
+  if (m && m.pkind === 'replicate') { repGen(mid, t, {}, 'audio', 'coco-' + Date.now() + '.mp3', msgs); return; }
+  outLoad(msgs);
+  api('POST', '/api/audio/tts', { model_id: +mid, text: t }).then(function (j) { showResult(b64blob(j.b64, j.mime || 'audio/mpeg'), 'audio', 'coco-' + Date.now() + '.mp3'); }).catch(function (e) { outBox('<div class="note">' + esc(e.message) + '</div>'); });
+}
+function regen() { var k = CUR && kindOf(CUR.i, CUR.k); if (k === 'image') imgGen(); else if (k === 'video') vidGen(); else if (k === 'tts') ttsGen(); }
+function speakDev(txt) { // صدای رایگان خود دستگاه (بدون سرور)
+  if (!window.speechSynthesis) { toast('خواندن متن در این دستگاه پشتیبانی نمی‌شود'); return; }
+  var u = new SpeechSynthesisUtterance(txt), v = speechSynthesis.getVoices().filter(function (x) { return /^fa/i.test(x.lang); })[0];
+  u.lang = 'fa-IR'; if (v) u.voice = v; else toast('صدای فارسی روی دستگاه نصب نیست؛ در تنظیمات گوشی «Google Text-to-speech» و زبان فارسی را نصب کنید');
+  speechSynthesis.cancel(); speechSynthesis.speak(u);
+}
+var REC = null, SRI = null;
+function sttStart() {
+  var mid = getPick('fm');
+  if (!mid) { toast('مدل گفتار به متن فعال نیست؛ از «تشخیص با دستگاه» استفاده کنید'); return; }
+  if (!navigator.mediaDevices || !window.MediaRecorder) { toast('ضبط صدا در این مرورگر پشتیبانی نمی‌شود'); return; }
+  navigator.mediaDevices.getUserMedia({ audio: true }).then(function (st) {
+    var ch = [], mr = new MediaRecorder(st);
+    REC = { mr: mr, t: setTimeout(sttStop, 90000) };
+    mr.ondataavailable = function (e) { if (e.data && e.data.size) ch.push(e.data); };
+    mr.onstop = function () {
+      st.getTracks().forEach(function (t) { t.stop(); }); if (REC) clearTimeout(REC.t); REC = null;
+      var rb = $('recb'); if (rb) { rb.textContent = 'شروع ضبط'; rb.setAttribute('data-do', 'sttstart'); }
+      var fr = new FileReader(); fr.onload = function () { sttSend(fr.result, mid); }; fr.readAsDataURL(new Blob(ch, { type: mr.mimeType || 'audio/webm' }));
+    };
+    mr.start(); $('recb').textContent = 'توقف ضبط'; $('recb').setAttribute('data-do', 'sttstop');
+  }).catch(function () { toast('اجازه استفاده از میکروفن داده نشد'); });
+}
+function sttStop() { if (REC && REC.mr && REC.mr.state !== 'inactive') REC.mr.stop(); }
+function sttSend(dataUrl, mid) {
+  outLoad(['در حال تبدیل صدا به متن...', 'گوش می‌دهم', 'لمس نهایی...']);
+  api('POST', '/api/audio/stt', { model_id: +mid, audio: dataUrl }).then(function (j) { clearInterval(GT); $('out').style.display = 'none'; $('sttout').value = j.text || ''; if (!j.text) toast('صدایی تشخیص داده نشد'); }).catch(function (e) { outBox('<div class="note">' + esc(e.message) + '</div>'); });
+}
+function srStart() { // تشخیص گفتار رایگان خود دستگاه
+  if (SRI) { SRI.stop(); return; }
+  if (!SRC) { toast('تشخیص گفتار در این دستگاه پشتیبانی نمی‌شود'); return; }
+  var r = new SRC(); r.lang = 'fa-IR'; r.interimResults = true; r.continuous = true;
+  r.onresult = function (e) { var t = '', i; for (i = 0; i < e.results.length; i++) t += e.results[i][0].transcript; $('sttout').value = t; };
+  r.onerror = function () { toast('تشخیص گفتار متوقف شد'); };
+  r.onend = function () { SRI = null; var b = $('srb'); if (b) b.textContent = 'تشخیص با دستگاه (رایگان)'; };
+  r.start(); SRI = r; $('srb').textContent = 'توقف تشخیص';
 }
 
 /* ---------- حساب کاربری، اشتراک، فایل‌ها ---------- */
@@ -347,6 +415,7 @@ svc = function () {
     h += '<h3>خدمات آموزشی</h3><div class="grid">' + EDS.map(function (e) { return '<button class="card" data-b data-c="' + EC[e.id] + '" data-do="eduopen" data-id="' + esc(e.id) + '"><span class="ic" style="background:' + EC[e.id] + '">' + ic(EI[e.id]) + '</span><b>' + esc(e.name) + '</b><small>' + esc(e.desc) + '</small><em' + (ok ? ' class="ok">آماده' : '>در انتظار اتصال سرویس') + '</em></button>'; }).join('') + '</div>';
   }
   for (i = 0; i < CT.length; i++) h += '<h3>' + CT[i].n + '</h3>' + cards(i);
+  h += '<h3>به‌زودی</h3><div class="grid"><button class="card" data-b data-c="#e9a319" data-do="soon"><span class="ic" style="background:#e9a319">' + ic('chart') + '</span><b>ارز</b><small>قیمت و تبدیل ارز</small><em>بزودی</em></button><button class="card" data-b data-c="#d4a017" data-do="soon"><span class="ic" style="background:#d4a017">' + ic('star') + '</span><b>خرید و فروش طلا</b><small>قیمت لحظه‌ای و معامله</small><em>بزودی</em></button></div>';
   $('p-svc').innerHTML = h;
 };
 function eduOpen(id) {
@@ -484,9 +553,9 @@ function resPage(kind) {
 function urlB64(b) { var p = '', k = (4 - b.length % 4) % 4, i; for (i = 0; i < k; i++) p += '='; var r = atob((b + p).replace(/-/g, '+').replace(/_/g, '/')), o = new Uint8Array(r.length); for (i = 0; i < r.length; i++) o[i] = r.charCodeAt(i); return o; }
 function pushOk() { return 'serviceWorker' in navigator && 'PushManager' in window && window.Notification; }
 function pushSub(ask) {
-  if (!pushOk()) { if (ask) toast('این مرورگر از اعلان پشتیبانی نمی‌کند (در WebView برنامه ممکن نیست؛ از Chrome یا نسخه PWA استفاده کنید)'); return Promise.resolve(); }
+  if (!pushOk()) { if (ask) toast('این نسخه برنامه (WebView) اعلان Push ندارد. در Chrome از منو «Install app / افزودن به صفحه اصلی» را بزنید یا نسخه TWA بسازید. اطلاعیه‌ها از زنگوله هم قابل دیدن است.'); return Promise.resolve(); }
   return api('GET', '/api/push/key').then(function (k) {
-    if (!k.key) { if (ask) toast('اعلان‌ها هنوز روی سرور فعال نشده است'); return; }
+    if (!k.key) { if (ask) toast('سرور هنوز اعلان Push را آماده نکرده؛ چند ثانیه بعد دوباره امتحان کنید'); return; }
     var perm = Notification.permission === 'granted' ? Promise.resolve('granted') : (ask ? Notification.requestPermission() : Promise.resolve('default'));
     return perm.then(function (p) {
       if (p !== 'granted') { if (ask) toast('اجازه اعلان داده نشد'); return; }
@@ -523,40 +592,71 @@ function settingsPage() {
   infoPage('تنظیمات', '<p style="color:var(--mu);font-size:12.5px;line-height:22px;margin-bottom:10px">زبان پیش‌فرض: فارسی (راست‌چین). زبان‌های دیگر در نسخه بعد.</p><button class="btn g" style="margin-bottom:10px" data-b data-c="#ffb020" data-act="theme">تغییر حالت تیره / روشن</button><button class="btn g" style="margin-bottom:10px" data-b data-c="#2ec4b6" data-do="lite" id="litebtn">حالت سبک (گوشی‌های ضعیف): ' + (isLite() ? 'روشن' : 'خاموش') + '</button><button class="btn g" data-b data-c="#4c8dff" data-do="pushon">فعال‌سازی اعلان‌ها</button>');
 }
 
-/* ---------- تم‌های مناسبتی متحرک (فعلاً: شب یلدا) ---------- */
-// برای افزودن مناسبت جدید: یک ورودی به SEASONS اضافه کنید (match = بازه تاریخ، c = رنگ حباب‌ها) و CSS آن را با کلاس th-نام بنویسید
+/* ---------- تم‌های مناسبتی متحرک ---------- */
+// هر مناسبت: نام، بازه، رنگ حباب، ذرات متحرک (نوع، تعداد)، بنر، پالت و شرط تاریخ (میلادی/شمسی/قمری). مدیر هر تم را از پنل فعال/غیرفعال می‌کند
+function PAL(pr, g1, g2, bg, ln, dbg, dcd, dln, glow) {
+  return { pr: pr, g1: g1, g2: g2, bg: bg, ln: ln, dbg: dbg, dcd: dcd, dln: dln, edge: 'rgba(' + glow + ',.3)',
+    bgi: 'radial-gradient(circle at 85% -5%,rgba(' + glow + ',.26),transparent 42%),radial-gradient(circle at 0% 100%,rgba(' + glow + ',.12),transparent 40%)',
+    dbgi: 'radial-gradient(circle at 85% -5%,rgba(' + glow + ',.2),transparent 42%),radial-gradient(circle at 0% 100%,rgba(' + glow + ',.1),transparent 45%)' };
+}
 var SEASONS = {
-  yalda: { name: 'شب یلدا', c: '#ff4d5e', match: function (d) { return d.getMonth() === 11 && d.getDate() <= 27; } }
+  yalda: { name: 'شب یلدا', hint: '۱۰ آذر تا ۵ دی', c: '#ff4d5e', fx: [['p', 7], ['w', 3], ['s', 6]], ban: { t: 'شب یلدا مبارک ✦', s: 'بلندترین شب سال را با انار، هندوانه و کوکو جشن بگیرید', g: 'candle' }, pal: PAL('#d62839', '#8f1230', '#ff7b54', '#fff4f1', '#f1d3d0', '#150812', '#241022', '#3a1c34', '255,123,84'), match: function (d, p) { return p ? (p.m === 9 && p.d >= 10) || (p.m === 10 && p.d <= 5) : (d.getMonth() === 11 && d.getDate() <= 27); } },
+  newyear: { name: 'سال نو میلادی', hint: '۲۸ دسامبر تا ۳ ژانویه', c: '#7ec8ff', fx: [['snow', 14], ['s', 4]], ban: { t: 'سال نو مبارک ✦', s: 'سالی پر از موفقیت و شادی', g: '✦' }, pal: PAL('#1d6fd6', '#0b3d91', '#7ec8ff', '#f1f7ff', '#d5e3f5', '#060d1a', '#0f1b30', '#1d2f4d', '126,200,255'), match: function (d) { return (d.getMonth() === 11 && d.getDate() >= 28) || (d.getMonth() === 0 && d.getDate() <= 3); } },
+  chaharshanbe: { name: 'چهارشنبه‌سوری', hint: '۲۲ تا ۲۷ اسفند', c: '#ffa200', fx: [['spark', 14], ['s', 3]], ban: { t: 'چهارشنبه‌سوری مبارک', s: 'آتش شادی و روشنایی', g: '✹' }, pal: PAL('#e8590c', '#b02a00', '#ffb703', '#fff6ee', '#f4dcc8', '#160b05', '#24130a', '#3b2415', '255,150,40'), match: function (d, p) { return !!p && p.m === 12 && p.d >= 22 && p.d <= 27; } },
+  nowruz: { name: 'نوروز', hint: '۲۸ اسفند تا ۱۳ فروردین', c: '#ff8fb8', fx: [['pet', 12], ['dot', 3], ['s', 3]], ban: { t: 'نوروزتان پیروز ❀', s: 'سال نو مبارک؛ بهار با کوکو شروع می‌شود', g: '❀' }, pal: PAL('#2a9d4a', '#1f8a4c', '#f4b942', '#f3fbf3', '#d7ecd9', '#07130b', '#0f2216', '#1c3a26', '244,185,66'), match: function (d, p) { return !!p && ((p.m === 12 && p.d >= 28) || (p.m === 1 && p.d <= 13)); } },
+  muharram: { name: 'ماه محرم', hint: '۱ تا ۱۰ محرم', c: '#8a8a95', fx: [], ban: { t: 'ایام سوگواری', s: 'ماه محرم‌الحرام', g: '◆' }, pal: PAL('#4a4a55', '#18181c', '#6b2d2d', '#f2f2f4', '#dcdce0', '#0b0b0d', '#17171a', '#2a2a30', '90,90,100'), match: function (d, p, h) { return !!h && h.m === 1 && h.d <= 10; } },
+  ramadan: { name: 'ماه رمضان', hint: 'ماه ۹ قمری', c: '#ffd166', fx: [['lant', 4], ['s', 8]], ban: { t: 'ماه رمضان مبارک', s: 'ماه مهمانی خدا', g: 'moon' }, pal: PAL('#0f766e', '#134e4a', '#d4a017', '#f1fbf9', '#cfe9e5', '#04100f', '#0a1d1b', '#16322f', '212,160,23'), match: function (d, p, h) { return !!h && h.m === 9; } },
+  eid_fitr: { name: 'عید فطر', hint: '۱ تا ۳ شوال', c: '#ffc83d', fx: [['conf', 14], ['s', 3]], ban: { t: 'عید سعید فطر مبارک', s: 'شادی و برکت', g: 'moon' }, pal: PAL('#0f9d58', '#0b6b3a', '#ffc83d', '#f2fbf5', '#d2ebd9', '#05110a', '#0c1f13', '#183a25', '255,200,61'), match: function (d, p, h) { return !!h && h.m === 10 && h.d <= 3; } },
+  eid_adha: { name: 'عید قربان', hint: '۹ تا ۱۲ ذی‌الحجه', c: '#e9c46a', fx: [['conf', 10], ['dot', 4]], ban: { t: 'عید سعید قربان مبارک', s: 'قرب و بخشش', g: 'moon' }, pal: PAL('#1b7f5c', '#0f5a40', '#e9c46a', '#f2faf6', '#d2e8de', '#05110d', '#0b1f18', '#17382d', '233,196,106'), match: function (d, p, h) { return !!h && h.m === 12 && h.d >= 9 && h.d <= 12; } },
+  ghadir: { name: 'عید غدیر', hint: '۱۷ تا ۱۹ ذی‌الحجه', c: '#7bd88f', fx: [['dot', 8], ['s', 5]], ban: { t: 'عید غدیر خم مبارک', s: 'جشن ولایت', g: '✦' }, pal: PAL('#2d9d78', '#146c52', '#ffd166', '#f1fbf7', '#d0eadf', '#04120d', '#0a2018', '#143a2c', '255,209,102'), match: function (d, p, h) { return !!h && h.m === 12 && h.d >= 17 && h.d <= 19; } },
+  nimeshaban: { name: 'نیمه شعبان', hint: '۱۴ تا ۱۶ شعبان', c: '#b197fc', fx: [['dot', 10], ['s', 6]], ban: { t: 'میلاد امام زمان (عج) مبارک', s: 'نیمه شعبان، جشن چراغانی', g: '✦' }, pal: PAL('#7048e8', '#4527b3', '#ffd166', '#f6f2ff', '#ddd3f5', '#0a0614', '#150e26', '#291d47', '177,151,252'), match: function (d, p, h) { return !!h && h.m === 8 && h.d >= 14 && h.d <= 16; } },
+  mother: { name: 'روز مادر', hint: '۱۹ تا ۲۱ جمادی‌الثانی', c: '#ff8fb8', fx: [['fl', 10], ['pet', 6]], ban: { t: 'روز مادر مبارک', s: 'مادر، مهربان‌ترین هدیه', g: '❀' }, pal: PAL('#e64980', '#c2255c', '#ffa8c5', '#fff3f8', '#f5d5e3', '#14070d', '#240f19', '#3c1b2b', '255,143,184'), match: function (d, p, h) { return !!h && h.m === 6 && h.d >= 19 && h.d <= 21; } },
+  father: { name: 'روز پدر', hint: '۱۲ تا ۱۴ رجب', c: '#74c0fc', fx: [['dot', 8], ['s', 6]], ban: { t: 'روز پدر مبارک', s: 'پدر، تکیه‌گاه خانه', g: '✦' }, pal: PAL('#1971c2', '#0b4f9c', '#74c0fc', '#f1f7ff', '#d5e3f5', '#060d1a', '#0f1b30', '#1d2f4d', '116,192,252'), match: function (d, p, h) { return !!h && h.m === 7 && h.d >= 12 && h.d <= 14; } },
+  autumn: { name: 'پاییز', hint: 'مهر تا ۹ آذر', c: '#ffa94d', fx: [['leaf', 14]], ban: { t: 'پاییزتان زیبا', s: 'فصل برگ‌های رنگی', g: '❦' }, pal: PAL('#d9480f', '#a63d00', '#ffa94d', '#fff6ee', '#f4dcc8', '#160b05', '#24130a', '#3b2415', '255,169,77'), match: function (d, p) { return !!p && (p.m === 7 || p.m === 8 || (p.m === 9 && p.d < 10)); } },
+  winter: { name: 'زمستان', hint: 'بعد از یلدا تا ۲۱ اسفند', c: '#a5d8ff', fx: [['snow', 14]], ban: { t: 'زمستان مهربان', s: 'گرم بمانید', g: '❄' }, pal: PAL('#1c7ed6', '#0b4f9c', '#a5d8ff', '#f1f7ff', '#d5e3f5', '#060d1a', '#0f1b30', '#1d2f4d', '165,216,255'), match: function (d, p) { return !!p && ((p.m === 10 && p.d > 5) || p.m === 11 || (p.m === 12 && p.d <= 21)); } }
 };
-var ACT_SEASON = null;
+var ACT_SEASON = null, PREVIEW = null;
+function calParts(d, cal) { try { var o = {}; new Intl.DateTimeFormat('en-US-u-ca-' + cal + '-nu-latn', { month: 'numeric', day: 'numeric' }).formatToParts(d).forEach(function (x) { o[x.type] = +x.value; }); return o.month && o.day ? { m: o.month, d: o.day } : null; } catch (e) { return null; } }
 function seasonFor(mode) {
+  if (PREVIEW) return PREVIEW;
   if (mode === 'none') return null;
   if (mode && SEASONS[mode]) return mode;
-  var d = new Date(), k; for (k in SEASONS) if (SEASONS[k].match(d)) return k;
+  var d = new Date(), p = calParts(d, 'persian'), h = calParts(d, 'islamic-umalqura'), on = CFG.app && CFG.app.themes_on, k;
+  for (k in SEASONS) { if (on && on.indexOf(k) < 0) continue; try { if (SEASONS[k].match(d, p, h)) return k; } catch (e) { } }
   return null;
 }
-function buildFx() { // انار، هندوانه و ستاره‌های سوسوزن؛ پشت محتوا و بدون اثر روی لمس
-  var fx = $('fx'), i, e, kinds = ['p', 'p', 's', 'w', 'p', 's', 'p', 'w'], t;
+function themeCss(t) {
+  var p = t.pal;
+  return 'body.th{--pr:' + p.pr + ';--g1:' + p.g1 + ';--g2:' + p.g2 + ';--bg:' + p.bg + ';--ln:' + p.ln + ';background:' + p.bgi + ',var(--bg)}body.th.dark{--bg:' + p.dbg + ';--cd:' + p.dcd + ';--ln:' + p.dln + ';--mu:#b3b6c8;--tx:#f4f4fa;background:' + p.dbgi + ',var(--bg)}body.th #top{border-bottom:2px solid ' + p.pr + '}body.th #nav button.on{color:' + p.pr + '}body.th .card{border-color:' + p.edge + '}';
+}
+function buildFx(list) { // ذرات متحرک پشت محتوا و بدون اثر روی لمس
+  var fx = $('fx'), CO = ['#ff6b6b', '#ffd166', '#4dd4ac', '#4c8dff', '#c77dff'];
   fx.innerHTML = '';
-  for (i = 0; i < 16; i++) {
-    t = kinds[i % kinds.length]; e = document.createElement('i'); e.className = 'fx ' + t;
-    e.style.left = (Math.random() * 94) + '%';
-    if (t === 's') { e.textContent = '✦'; e.style.top = (4 + Math.random() * 60) + '%'; e.style.fontSize = (10 + Math.random() * 10) + 'px'; e.style.animationDuration = (2 + Math.random() * 3) + 's'; e.style.animationDelay = (-Math.random() * 4) + 's'; }
-    else { e.style.setProperty('--sc', (0.7 + Math.random() * 0.7).toFixed(2)); e.style.animationDuration = (10 + Math.random() * 10) + 's'; e.style.animationDelay = (-Math.random() * 18) + 's'; }
-    fx.appendChild(e);
-  }
+  list.forEach(function (it) {
+    var t = it[0], n = it[1], i, e;
+    for (i = 0; i < n; i++) {
+      e = document.createElement('i'); e.className = 'fx ' + t; e.style.left = (t === 'lant' ? ((i + 0.5) / n * 92) : Math.random() * 94) + '%';
+      if (t === 's') { e.textContent = '✦'; e.style.top = (4 + Math.random() * 60) + '%'; e.style.fontSize = (10 + Math.random() * 10) + 'px'; e.style.animationDuration = (2 + Math.random() * 3) + 's'; e.style.animationDelay = (-Math.random() * 4) + 's'; }
+      else if (t === 'lant') { e.style.animationDuration = (2.5 + Math.random() * 1.5) + 's'; e.style.animationDelay = (-Math.random() * 3) + 's'; }
+      else { e.style.setProperty('--sc', (0.7 + Math.random() * 0.7).toFixed(2)); e.style.animationDuration = (9 + Math.random() * 10) + 's'; e.style.animationDelay = (-Math.random() * 18) + 's'; if (t === 'fl') e.textContent = '✿'; if (t === 'conf') e.style.background = CO[i % CO.length]; }
+      fx.appendChild(e);
+    }
+  });
 }
 function applySeason() {
-  var k = seasonFor((CFG.app && CFG.app.theme) || 'auto'), fx = $('fx');
-  document.body.className = document.body.className.replace(/\s*\bth-\w+/g, '');
+  var k = seasonFor((CFG.app && CFG.app.theme) || 'auto'), fx = $('fx'), st = $('thstyle');
+  document.body.className = document.body.className.replace(/\s*\bth\b/g, '');
   fx.innerHTML = ''; window.THEME_C = null; ACT_SEASON = k;
+  if (!st) { st = document.createElement('style'); st.id = 'thstyle'; document.head.appendChild(st); }
+  st.textContent = '';
   if (!k) return;
-  document.body.className += ' th-' + k; window.THEME_C = SEASONS[k].c;
-  if (!isLite()) buildFx();
+  var t = SEASONS[k]; st.textContent = themeCss(t); document.body.className += ' th'; window.THEME_C = t.c;
+  if (!isLite() && t.fx.length) buildFx(t.fx);
 }
 function seasonBanner() {
-  if (ACT_SEASON !== 'yalda') return '';
-  return '<div class="yb"><span class="candle"><i></i></span><div><b>شب یلدا مبارک ✦</b><small>بلندترین شب سال را با انار، هندوانه و کوکو جشن بگیرید</small></div><span class="moon"></span></div>';
+  if (!ACT_SEASON) return '';
+  var b = SEASONS[ACT_SEASON].ban, g = b.g === 'candle' ? '<span class="candle"><i></i></span>' : b.g === 'moon' ? '<span class="moon"></span>' : '<span class="gl">' + b.g + '</span>';
+  return '<div class="yb">' + g + '<div><b>' + esc(b.t) + '</b><small>' + esc(b.s) + '</small></div>' + (b.g === 'candle' ? '<span class="moon"></span>' : '') + '</div>';
 }
 var _show = show;
 show = function (p) { _show(p); document.body.className = document.body.className.replace(/\s*\bon-chat\b/, '') + (p === 'chat' ? ' on-chat' : ''); };
@@ -569,6 +669,7 @@ go = function (m) {
   if (m === 'files') return filesPage();
   if (m === 'out') return logout();
   if (m === 'sup') return supportPage();
+  if (m === 'msg') { infoPage('پیام‌رسان', '<div class="empty" style="padding:30px 10px"><b>بزودی</b><br><br>پیام‌رسان کوکو بزودی فعال می‌شود.</div>'); return; }
   if (m === 'set') return settingsPage();
   if (m === 'adm') { admin(); return show('adm'); }
   if (m === 'chat') { EDU.on = false; _go('chat'); return; }
@@ -594,8 +695,16 @@ document.addEventListener('click', function (e) {
   else if (d === 'attach2') { $('cf').onchange = function () { var f = this.files[0]; this.value = ''; if (f) readTextFile(f, function (t) { $('fp').value += (($('fp').value ? '\n' : '') + t); }); }; $('cf').click(); }
   else if (d === 'textrun') textRun();
   else if (d === 'textcopy') copyText($('tr').textContent);
-  else if (d === 'imggen' || d === 'rregen' && CUR && kindOf(CUR.i, CUR.k) === 'image') imgGen();
-  else if (d === 'vidgen' || d === 'rregen') vidGen();
+  else if (d === 'imggen') imgGen();
+  else if (d === 'vidgen') vidGen();
+  else if (d === 'rregen') regen();
+  else if (d === 'ttsgen') ttsGen();
+  else if (d === 'ttsdev') { var tt = $('fp').value.trim(); if (tt) speakDev(tt); else toast('متن را بنویسید'); }
+  else if (d === 'sttstart') sttStart();
+  else if (d === 'sttstop') sttStop();
+  else if (d === 'srstart') srStart();
+  else if (d === 'sttcopy') { var so = $('sttout'); if (so && so.value) copyText(so.value); }
+  else if (d === 'soon') toast('این بخش بزودی فعال می‌شود');
   else if (d === 'refpick') { $('rf').onchange = function () { var f = this.files[0]; this.value = ''; if (!f) return; if (f.size > 2000000) { toast('حجم تصویر حداکثر ۲ مگابایت'); return; } var r = new FileReader(); r.onload = function () { REF = r.result; $('refb').textContent = 'تصویر مرجع انتخاب شد ✓'; }; r.readAsDataURL(f); }; $('rf').click(); }
   else if (d === 'rsave' && LAST) { idbPut({ name: LAST.name, type: LAST.blob.type, blob: LAST.blob, created: Date.now() }).then(function () { return saveAs(LAST.blob, LAST.name); }).then(function () { toast('ذخیره شد'); }, function (x) { toast(x.message); }); }
   else if (d === 'rdl' && LAST) dl(LAST.blob, LAST.name);
@@ -614,7 +723,7 @@ document.addEventListener('click', function (e) {
   else if (d === 'pushon') pushSub(true);
   else if (d === 'supsend') api('POST', '/api/support', { subject: $('ss').value, body: $('sb').value }).then(function () { toast('برای پشتیبانی ارسال شد'); $('ss').value = ''; $('sb').value = ''; loadTix(); }).catch(function (x) { toast(x.message); });
   else if (d === 'mpopen') openSheet(b.getAttribute('data-kind'), b.id);
-  else if (d === 'mppick') { var pid = b.getAttribute('data-pid'), mm = mById(id); PICK[pid] = +id; if (mm && $(pid)) $(pid).outerHTML = mp(mm.kind, pid, null); $('sh').className = ''; $('sh').innerHTML = ''; }
+  else if (d === 'mppick') { var pid = b.getAttribute('data-pid'), mm = mById(id); PICK[pid] = +id; if (mm && $(pid)) $(pid).outerHTML = mp(mm.kind, pid, ROLEF[pid] || null, !!ROLEF[pid]); $('sh').className = ''; $('sh').innerHTML = ''; }
   else if (d === 'shclose') { $('sh').className = ''; $('sh').innerHTML = ''; }
   else if (d === 'googlelogin') googleLogin();
   else if (d === 'emaillogin') emailAuth('login');

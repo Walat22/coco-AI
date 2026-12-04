@@ -5,7 +5,7 @@ const A = require('../auth');
 const push = require('../push');
 const { ah, str } = require('../util');
 const r = express.Router();
-r.get('/push/key', (req, res) => res.json({ key: push.enabled() ? process.env.VAPID_PUBLIC : '' }));
+r.get('/push/key', (req, res) => res.json({ key: push.enabled() ? push.publicKey() : '' }));
 r.post('/push/subscribe', A.requireAuth, ah(async (req, res) => {
   const s = req.body && req.body.subscription, k = s && s.keys;
   if (!s || typeof s.endpoint !== 'string' || !/^https:\/\//.test(s.endpoint) || s.endpoint.length > 600 || !k || typeof k.p256dh !== 'string' || typeof k.auth !== 'string') return res.status(400).json({ error: 'اشتراک اعلان نامعتبر است' });

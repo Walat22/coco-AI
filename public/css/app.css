@@ -194,12 +194,6 @@ body.on-chat .bar{margin-bottom:6px}
 .fx.s{color:#ffd166;animation:tw ease-in-out infinite;text-shadow:0 0 8px rgba(255,209,102,.8)}
 @keyframes fall{0%{transform:translate3d(0,-40px,0) rotate(0) scale(var(--sc,1))}50%{transform:translate3d(22px,55vh,0) rotate(180deg) scale(var(--sc,1))}100%{transform:translate3d(-14px,112vh,0) rotate(360deg) scale(var(--sc,1))}}
 @keyframes tw{0%,100%{opacity:.15;transform:scale(.7)}50%{opacity:1;transform:scale(1.2)}}
-body.th-yalda{--pr:#d62839;--g1:#8f1230;--g2:#ff7b54;--bg:#fff4f1;--ln:#f1d3d0;background:radial-gradient(circle at 85% -5%,rgba(255,123,84,.28),transparent 42%),radial-gradient(circle at 0% 100%,rgba(214,40,57,.14),transparent 40%),var(--bg)}
-body.th-yalda.dark{--bg:#150812;--cd:#241022;--ln:#3a1c34;--mu:#b793a8;--tx:#fbeaf0;background:radial-gradient(circle at 85% -5%,rgba(255,92,92,.22),transparent 42%),radial-gradient(circle at 0% 100%,rgba(120,20,70,.35),transparent 45%),var(--bg)}
-body.th-yalda #top{border-bottom:2px solid #d62839}
-body.th-yalda.dark #top{border-bottom-color:#ff4d5e}
-body.th-yalda .card{border-color:rgba(214,40,57,.25)}
-body.th-yalda #nav button.on{color:#d62839}
 .yb{display:flex;align-items:center;background:linear-gradient(135deg,rgba(214,40,57,.14),rgba(255,183,3,.14));border:1px solid rgba(214,40,57,.3);border-radius:16px;padding:12px;margin-bottom:12px}
 .yb b{display:block;font-size:14px}.yb small{color:var(--mu);font-size:11.5px;line-height:18px;display:block;margin-top:2px}
 .yb>div{flex:1}
@@ -207,3 +201,22 @@ body.th-yalda #nav button.on{color:#d62839}
 .candle i{position:absolute;left:50%;top:-17px;margin-left:-5px;width:10px;height:17px;border-radius:50% 50% 50% 50%/70% 70% 30% 30%;background:radial-gradient(circle at 50% 70%,#fff6c4,#ffb703 55%,#f77f00);box-shadow:0 0 14px 4px rgba(255,170,0,.6);animation:flk 1.1s ease-in-out infinite alternate;transform-origin:50% 100%}
 @keyframes flk{0%{transform:scale(1,1) rotate(-3deg)}100%{transform:scale(.92,1.12) rotate(3deg)}}
 .moon{width:28px;height:28px;border-radius:50%;box-shadow:inset -9px -2px 0 0 #ffd166;transform:rotate(-20deg);flex:none;margin-right:8px;filter:drop-shadow(0 0 6px rgba(255,209,102,.7))}
+
+#nav button{font-size:10.5px;white-space:nowrap;min-width:0}
+#nav .soon{position:absolute;top:5px;left:50%;margin-left:6px;font-style:normal;font-size:8.5px;background:#ffb020;color:#4a3300;border-radius:6px;padding:0 4px;line-height:14px}
+.yb .gl{width:34px;height:34px;border-radius:50%;background:var(--pr);color:#fff;display:flex;align-items:center;justify-content:center;font-size:17px;margin-left:12px;flex:none}
+.yb .moon{margin-right:12px}
+.fx.pet{width:10px;height:14px;border-radius:70% 0 70% 0;background:linear-gradient(135deg,#ffd6e7,#ff8fb8);animation:fall linear infinite}
+.fx.leaf{width:14px;height:14px;border-radius:0 100% 0 100%;background:linear-gradient(135deg,#ffa94d,#c92a2a);animation:fall linear infinite}
+.fx.snow{width:7px;height:7px;border-radius:50%;background:#fff;box-shadow:0 0 6px rgba(150,200,255,.9);animation:fall linear infinite}
+.fx.conf{width:7px;height:12px;border-radius:2px;animation:fall linear infinite}
+.fx.fl{color:#ff6fa5;font-size:15px;animation:fall linear infinite}
+.fx.spark{top:auto;bottom:-10px;width:5px;height:5px;border-radius:50%;background:#ffb703;box-shadow:0 0 8px 2px rgba(255,120,0,.8);animation:rise linear infinite}
+.fx.dot{top:auto;bottom:-20px;width:16px;height:16px;border-radius:50%;background:radial-gradient(circle,rgba(255,255,210,.95),rgba(255,200,60,0) 70%);animation:rise linear infinite}
+.fx.lant{top:0;width:16px;height:24px;border-radius:6px 6px 8px 8px;background:linear-gradient(#ffd166,#f08c00);box-shadow:0 0 12px 3px rgba(255,190,60,.55);transform-origin:50% -18px;animation:sway ease-in-out infinite alternate}
+.fx.lant:before{content:"";position:absolute;left:50%;top:-18px;width:1px;height:18px;background:#d4a017}
+@keyframes rise{0%{transform:translate3d(0,0,0) scale(var(--sc,1));opacity:0}10%{opacity:1}100%{transform:translate3d(30px,-105vh,0) scale(var(--sc,1));opacity:0}}
+@keyframes sway{from{transform:rotate(-9deg)}to{transform:rotate(9deg)}}
+.tg{display:flex;align-items:center;padding:8px 0;border-bottom:1px solid var(--ln)}
+.tg label{flex:1;font-size:13px}.tg small{color:var(--mu);display:block;font-size:11px}
+.tg input{width:auto;margin:0 0 0 10px}

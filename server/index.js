@@ -15,6 +15,8 @@ if (process.env.SESSION_SECRET.length < 32) { console.error('SESSION_SECRET با
 const db = require('./db');
 const A = require('./auth');
 const { PRESETS } = require('./providers');
+const push = require('./push');
+const V = require('./verify');
 const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
@@ -64,6 +66,10 @@ app.use((err, req, res, next) => { // eslint-disable-line
       await db.q('INSERT INTO providers(id,name,kind,base_url) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING', [id, p.name, p.kind, p.base]);
     }
   } catch (e) { console.error('دیتابیس آماده نیست یا مهاجرت ناموفق بود:', e.message); process.exit(1); }
+  try { await push.init(); } catch (e) { console.warn('راه‌اندازی اعلان Push ناموفق بود:', e.message); }
   const port = process.env.PORT || 3000;
   app.listen(port, () => console.log('کوکو روی پورت ' + port + ' اجرا شد'));
+  // اعتبارسنجی خودکار مدل‌های جدید/بدون اعتبار: ۲۰ ثانیه بعد از شروع و هر ۶ ساعت
+  setTimeout(() => V.autoVerifyAll().catch(() => {}), 20000);
+  setInterval(() => V.autoVerifyAll().catch(() => {}), 6 * 3600e3);
 })();

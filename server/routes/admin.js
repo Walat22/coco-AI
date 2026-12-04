@@ -4,7 +4,7 @@ const A = require('../auth');
 const P = require('../providers');
 const { encrypt, decrypt } = require('../crypto');
 const R = require('../roles');
-const T = require('../tier');
+const V = require('../verify');
 const push = require('../push');
 const { ah, int, str } = require('../util');
 const { SECTIONS } = require('../edu');
@@ -124,6 +124,7 @@ r.put('/providers/:id', ah(async (req, res) => {
     if (b.api_key.length > 500) return res.status(400).json({ error: 'کلید نامعتبر است' });
     await db.q("UPDATE providers SET api_key_enc=$1,key_hint=$3,status='unknown',last_error=NULL WHERE id=$2", [encrypt(b.api_key.trim()), p.id, b.api_key.trim().slice(-4)]);
     await log(req, 'provider.key_set', { id: p.id }); // خود کلید هرگز ثبت نمی‌شود
+    V.autoSetup(p.id).catch(() => {}); // اتصال، دریافت مدل‌ها و اعتبارسنجی خودکار
   }
   if (typeof b.enabled === 'boolean') await db.q('UPDATE providers SET enabled=$1 WHERE id=$2', [b.enabled, p.id]);
   if (typeof b.base_url === 'string' && /^https:\/\/[^\s]+$/.test(b.base_url)) await db.q('UPDATE providers SET base_url=$1 WHERE id=$2', [b.base_url.replace(/\/+$/, ''), p.id]);
@@ -161,87 +162,40 @@ r.post('/providers/:id/sync', ah(async (req, res) => { // دریافت فهرس�
       await db.q(`INSERT INTO models(provider_id,model_id,label,kind,roles,is_free,enabled,status) VALUES($1,$2,$2,$3,$4,$5,false,'unverified')
         ON CONFLICT(provider_id,model_id) DO UPDATE SET roles=CASE WHEN models.roles='{}' THEN EXCLUDED.roles ELSE models.roles END`, [x.p.id, m.id, m.kind, R.autoRoles(m.kind, m.id), R.guessFree(m.id)]);
     }
-    if (x.p.kind !== 'replicate') startVerify(x.p, x.key, false); // اعتبارسنجی واقعی مدل‌های متنی؛ فقط مدل‌های سالم فعال می‌شوند
+    if (x.p.kind !== 'replicate') V.startVerify(x.p, x.key, false, false); // اعتبارسنجی واقعی؛ فقط مدل‌های سالم فعال می‌شوند
     await log(req, 'provider.sync', { id: x.p.id, count: list.length });
     res.json({ ok: true, count: list.length, verifying: x.p.kind !== 'replicate', note: x.p.kind === 'replicate' ? 'Replicate فهرست عمومی ندارد؛ مدل‌ها را به شکل owner/name دستی اضافه کنید' : '' });
   } catch (e) { await db.q('INSERT INTO api_errors(provider_id,message) VALUES($1,$2)', [x.p.id, e.message.slice(0, 500)]); res.status(502).json({ error: e.message }); }
 }));
-const JOBS = {};
-async function autoTier(fill) { // برای هر خدمت (کاربرد) ۲ مدل رایگان بر اساس امتیاز؛ بقیه PRO
-  const ms = (await db.q("SELECT id,model_id,kind,roles,is_free FROM models WHERE enabled AND status='ok'")).rows;
-  const groups = {};
-  ms.forEach((m) => (m.roles && m.roles.length ? m.roles : [m.kind]).forEach((rl) => { (groups[rl] = groups[rl] || []).push(m); }));
-  const free = new Set(fill ? ms.filter((m) => m.is_free).map((m) => m.id) : []);
-  Object.keys(groups).forEach((rl) => {
-    const g = groups[rl].slice().sort((a, b) => T.score(b.model_id) - T.score(a.model_id));
-    let n = g.filter((m) => free.has(m.id)).length;
-    for (const m of g) { if (n >= 2) break; if (!free.has(m.id)) { free.add(m.id); n++; } }
-  });
-  const ids = Array.from(free);
-  if (fill) await db.q('UPDATE models SET is_free=true WHERE id=ANY($1::int[])', [ids]);
-  else await db.q('UPDATE models SET is_free=(id=ANY($1::int[]))', [ids]);
-  for (const kind of ['text', 'image', 'video', 'audio']) {
-    const k = ms.filter((m) => m.kind === kind);
-    if (!k.length) continue;
-    if (fill && (await db.one("SELECT 1 FROM models WHERE kind=$1 AND is_default AND enabled AND status='ok'", [kind]))) continue;
-    const pool = k.filter((m) => free.has(m.id));
-    const best = (pool.length ? pool : k).slice().sort((a, b) => T.score(b.model_id) - T.score(a.model_id))[0];
-    await db.q('UPDATE models SET is_default=(id=$1) WHERE kind=$2', [best.id, kind]);
-  }
-  return { free: ids.length };
-}
-// اعتبارسنجی پس‌زمینه: هر مدل واقعاً یک درخواست کوچک می‌گیرد؛ سالم‌ها فعال، خراب‌ها از دسترس خارج می‌شوند
-function startVerify(p, key, withImages) {
-  if (JOBS[p.id] && JOBS[p.id].running) return JOBS[p.id];
-  const job = JOBS[p.id] = { running: true, total: 0, done: 0, ok: 0, failed: 0, skipped: 0, note: '' };
-  (async () => {
-    try {
-      const ms = (await db.q("SELECT id,model_id,kind FROM models WHERE provider_id=$1 AND status<>'ok' AND (kind='text' OR ($2 AND kind='image')) ORDER BY id LIMIT 80", [p.id, !!withImages])).rows;
-      job.total = ms.length;
-      let i = 0;
-      const worker = async () => {
-        while (i < ms.length) {
-          const m = ms[i++];
-          try {
-            await P.testModel(p, key, m.kind, m.model_id);
-            await db.q("UPDATE models SET status='ok',enabled=true,last_error=NULL WHERE id=$1", [m.id]); job.ok++;
-          } catch (e) {
-            if (e.skipped || e.status === 429 || e.status === 402 || e.status === 401) { job.skipped++; job.note = e.message; await db.q('UPDATE models SET last_error=$1 WHERE id=$2', [String(e.message).slice(0, 200), m.id]); }
-            else { await db.q("UPDATE models SET status='failed',enabled=false,last_error=$1 WHERE id=$2", [String(e.raw || e.message).slice(0, 300), m.id]); job.failed++; }
-          }
-          job.done++;
-        }
-      };
-      await Promise.all([worker(), worker(), worker(), worker()]);
-      await db.q('UPDATE providers SET enabled=true WHERE id=$1 AND EXISTS (SELECT 1 FROM models WHERE provider_id=$1 AND status=\'ok\')', [p.id]);
-      await autoTier(true);
-    } catch (e) { job.note = e.message; }
-    job.running = false;
-  })();
-  return job;
-}
 r.post('/providers/:id/verify', ah(async (req, res) => {
   const x = await withKey(req, res); if (!x) return;
-  const job = startVerify(x.p, x.key, req.body && req.body.images === true);
+  const job = V.startVerify(x.p, x.key, req.body && req.body.images === true, req.body && req.body.retry === true);
   await log(req, 'provider.verify', { id: x.p.id });
   res.json({ ok: true, job });
 }));
-r.get('/providers/:id/verify-status', ah(async (req, res) => res.json({ job: JOBS[req.params.id] || { running: false } })));
-r.post('/models/auto-tier', ah(async (req, res) => { const o = await autoTier(false); await log(req, 'models.auto_tier', o); res.json({ ok: true, free: o.free }); }));
+r.get('/providers/:id/verify-status', ah(async (req, res) => res.json({ job: V.JOBS[req.params.id] || { running: false } })));
+r.post('/models/auto-tier', ah(async (req, res) => { const o = await V.autoTier(false); await log(req, 'models.auto_tier', o); res.json({ ok: true, free: o.free }); }));
 r.post('/models/:id/test', ah(async (req, res) => {
   const id = int(req.params.id);
-  const m = id && await db.one('SELECT m.id,m.model_id,m.kind,p.id AS pid,p.kind AS pkind,p.base_url,p.api_key_enc FROM models m JOIN providers p ON p.id=m.provider_id WHERE m.id=$1', [id]);
+  const m = id && await db.one('SELECT m.id,m.model_id,m.kind,m.roles,p.id AS pid,p.kind AS pkind,p.base_url,p.api_key_enc FROM models m JOIN providers p ON p.id=m.provider_id WHERE m.id=$1', [id]);
   if (!m || !m.api_key_enc) return res.status(400).json({ error: 'مدل یا کلید یافت نشد' });
   try {
-    await P.testModel({ id: m.pid, kind: m.pkind, base_url: m.base_url }, decrypt(m.api_key_enc), m.kind, m.model_id);
+    await P.testModel({ id: m.pid, kind: m.pkind, base_url: m.base_url }, decrypt(m.api_key_enc), m.kind, m.model_id, m.roles);
     await db.q("UPDATE models SET status='ok',enabled=true,last_error=NULL WHERE id=$1", [id]);
     res.json({ ok: true });
   } catch (e) {
     if (e.skipped) return res.status(400).json({ error: e.message });
-    if ([429, 402, 401].indexOf(e.status) < 0) await db.q("UPDATE models SET status='failed',enabled=false,last_error=$1 WHERE id=$2", [String(e.raw || e.message).slice(0, 300), id]);
+    if (e.quota) await db.q("UPDATE models SET status='nocredit',enabled=false,last_error=$1 WHERE id=$2", [String(e.message).slice(0, 200), id]);
+    else if ([429, 402, 401].indexOf(e.status) < 0) await db.q("UPDATE models SET status='failed',enabled=false,last_error=$1 WHERE id=$2", [String(e.raw || e.message).slice(0, 300), id]);
     await db.q('INSERT INTO api_errors(provider_id,message) VALUES($1,$2)', [m.pid, String(e.raw || e.message).slice(0, 500)]);
     res.status(502).json({ error: e.message });
   }
+}));
+r.post('/providers/replicate/recommended', ah(async (req, res) => { // مدل‌های پیشنهادی Replicate (تأییدنشده؛ ابتدا آزمایش یا فعال‌سازی کنید)
+  const L = [['black-forest-labs/flux-schnell', 'image', null], ['jaaari/kokoro-82m', 'audio', 'text'], ['meta/musicgen', 'audio', null], ['minimax/video-01', 'video', null], ['bytedance/seedance-1-lite', 'video', null], ['wan-video/wan-2.2-t2v-fast', 'video', null]];
+  for (const m of L) await db.q("INSERT INTO models(provider_id,model_id,label,kind,roles,is_free,enabled,status,txt_field) VALUES('replicate',$1,$1,$2,$3,false,false,'unverified',$4) ON CONFLICT DO NOTHING", [m[0], m[1], R.autoRoles(m[1], m[0]), m[2]]);
+  await log(req, 'replicate.recommended', {});
+  res.json({ ok: true, count: L.length });
 }));
 r.get('/models', ah(async (req, res) => {
   res.json({ models: (await db.q('SELECT m.*,p.name AS provider,p.key_hint FROM models m JOIN providers p ON p.id=m.provider_id ORDER BY p.name,m.kind,m.model_id')).rows });
@@ -264,6 +218,8 @@ r.put('/models/:id', ah(async (req, res) => {
   if (typeof b.enabled === 'boolean') await db.q('UPDATE models SET enabled=$1 WHERE id=$2', [b.enabled, id]);
   if (Array.isArray(b.roles)) await db.q('UPDATE models SET roles=$1 WHERE id=$2', [b.roles.filter((x) => R.ALLOWED.indexOf(x) > -1), id]);
   if (typeof b.img_field === 'string') await db.q('UPDATE models SET img_field=$1 WHERE id=$2', [/^[a-z_]{1,40}$/.test(b.img_field) ? b.img_field : null, id]);
+  if (typeof b.txt_field === 'string') await db.q('UPDATE models SET txt_field=$1 WHERE id=$2', [/^[a-z_]{1,40}$/.test(b.txt_field) ? b.txt_field : null, id]);
+  if (b.status === 'ok' || b.status === 'unverified') await db.q('UPDATE models SET status=$1 WHERE id=$2', [b.status, id]);
   if (typeof b.is_free === 'boolean') await db.q('UPDATE models SET is_free=$1 WHERE id=$2', [b.is_free, id]);
   if (b.is_default === true) {
     const k = (await db.one('SELECT kind FROM models WHERE id=$1', [id])).kind;
@@ -286,7 +242,7 @@ r.put('/settings', ah(async (req, res) => {
   if (b.app) {
     const color = /^#[0-9a-fA-F]{6}$/.test(b.app.color) ? b.app.color : '#6c5cff';
     const logo = typeof b.app.logo === 'string' && (b.app.logo === '' || /^https:\/\//.test(b.app.logo)) ? b.app.logo.slice(0, 300) : '';
-    const v = { name: str(b.app.name, 1, 40) || 'کوکو', logo, color, notice: String(b.app.notice || '').slice(0, 300), theme: ['auto', 'none', 'yalda'].indexOf(b.app.theme) > -1 ? b.app.theme : 'auto' };
+    const v = { name: str(b.app.name, 1, 40) || 'کوکو', logo, color, notice: String(b.app.notice || '').slice(0, 300), theme: /^(auto|none|[a-z_]{2,20})$/.test(String(b.app.theme)) ? b.app.theme : 'auto', themes_on: Array.isArray(b.app.themes_on) ? b.app.themes_on.filter((x) => /^[a-z_]{2,20}$/.test(String(x))).slice(0, 40) : null };
     await db.q("INSERT INTO settings(key,value) VALUES('app',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [v]);
   }
   if (b.limits) {
@@ -327,7 +283,7 @@ r.delete('/resources/:id', ah(async (req, res) => {
 async function gwCfg(id) { const g = await db.one('SELECT enabled,config_enc FROM gateways WHERE id=$1', [id]); let c = {}; try { if (g && g.config_enc) c = JSON.parse(decrypt(g.config_enc)); } catch (e) {} return { g, c }; }
 r.get('/gateways', ah(async (req, res) => {
   const rows = (await db.q('SELECT id,name,enabled FROM gateways ORDER BY id')).rows, out = [];
-  for (const x of rows) { const { c } = await gwCfg(x.id); out.push({ id: x.id, name: x.name, enabled: x.enabled, package: c.package || '', has_secret: !!(c.merchant_id || c.token) }); }
+  for (const x of rows) { const { c } = await gwCfg(x.id); out.push({ id: x.id, name: x.name, enabled: x.enabled, package: c.package || '', rsa_public: c.rsa_public || '', has_secret: !!(c.merchant_id || c.token) }); }
   res.json({ gateways: out });
 }));
 r.put('/gateways/:id', ah(async (req, res) => {
@@ -338,6 +294,7 @@ r.put('/gateways/:id', ah(async (req, res) => {
   if (g.id === 'myket') {
     if (typeof b.package === 'string' && /^[A-Za-z0-9_.]{3,100}$/.test(b.package.trim())) c.package = b.package.trim();
     if (typeof b.token === 'string' && b.token.trim()) c.token = b.token.trim().slice(0, 200);
+    if (typeof b.rsa_public === 'string' && /^[A-Za-z0-9+/=]{100,800}$/.test(b.rsa_public.trim())) c.rsa_public = b.rsa_public.trim();
   }
   await db.q('UPDATE gateways SET config_enc=$1,enabled=$2 WHERE id=$3', [encrypt(JSON.stringify(c)), typeof b.enabled === 'boolean' ? b.enabled : g.enabled, g.id]);
   await log(req, 'gateway.update', { id: g.id });
