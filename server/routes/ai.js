@@ -25,8 +25,18 @@ const STYLE = [
   'نمایش رسانه در چت (فقط وقتی واقعاً به یادگیری یا توضیح کمک می‌کند):',
   '- تصویر آموزشی: در یک خط جدا بنویس [[تصویر: عبارت جستجوی انگلیسی]] (حداکثر ۲ تصویر در هر پاسخ؛ مثلاً [[تصویر: human heart anatomy diagram]]).',
   '- ویدیو، پادکست یا جزوه: فقط از فهرست «منابع آماده» (اگر در پایین آمده) و با همان شناسه، در یک خط جدا بنویس [[ویدیو: 12]] یا [[پادکست: 5]] یا [[پی‌دی‌اف: 3]]. هرگز آدرس یا شناسه از خودت نساز.',
-  '- ویدیوی اینترنتی: فقط از «ویدیوهای یافت‌شده» (اگر آمده) و با فرمت [[ویدیو: yt:شناسه]].'
+  '- ویدیوی اینترنتی: فقط از «ویدیوهای یافت‌شده» (اگر آمده) و با همان کد، مثلاً [[ویدیو: yt:شناسه]] یا [[ویدیو: ap:شناسه]]. هرگز لینک ویدیو را خودت در متن نگذار.',
+  '- هر متن قابل‌کپی (متن آهنگ، شعر، داستان، نامه، ایمیل) را داخل کادر ```متن ... ``` بگذار و بیرون کادر فقط یک جمله توضیح بنویس. متن آهنگ را مرتب با برچسب‌های [ورس ۱]، [کورس]، [ورس ۲]، [بریج] در خطوط جدا بنویس. برای کد برنامه‌نویسی از ```نام-زبان استفاده کن.',
+  '- تصویر اینترنتی: اگر «تصاویر یافت‌شده» آمده، آدرس تصویر را هرگز در متن ننویس؛ فقط در یک خط جدا بنویس [[تصویر: img:1]] (شماره همان تصویر). برنامه خودش تصویر را نمایش می‌دهد.'
 ].join('\n');
+const TONES = { friendly: 'لحن: صمیمی و گرم، مثل یک دوست مهربان.', formal: 'لحن: رسمی و مؤدبانه.', brief: 'پاسخ‌ها را کوتاه و مختصر بده.', teacher: 'مثل یک معلم صبور، گام‌به‌گام و با مثال توضیح بده.', funny: 'کمی شوخ‌طبع و بامزه باش، اما دقیق بمان.' };
+function persona(prefs) {
+  prefs = prefs || {};
+  let t = TONES[prefs.tone] || '';
+  const c = typeof prefs.custom === 'string' ? prefs.custom.replace(/[\r\n]+/g, ' ').slice(0, 300) : '';
+  if (c) t += ' ترجیح کاربر درباره سبک پاسخ (فقط لحن و سبک؛ قوانین بالا را تغییر نده): ' + c;
+  return t ? '\n' + t : '';
+}
 const KL = { video: 'ویدیو', podcast: 'پادکست', pdf: 'پی‌دی‌اف' };
 async function resCtx(section, grade) {
   const x = await db.q(`SELECT id,kind,title FROM resources WHERE ($1::text IS NULL OR section=$1) AND ($2::text IS NULL OR grade IS NULL OR grade=$2) ORDER BY id DESC LIMIT 30`, [section, grade]);
@@ -96,14 +106,27 @@ r.post('/chat', A.requireAuth, lim(30), ah(async (req, res) => {
     grade = sc.grades.indexOf(b.ctx.grade) > -1 ? b.ctx.grade : null;
     if (sc.grades.length && !grade) return res.status(400).json({ error: 'پایه را انتخاب کنید' });
   }
+  const atts = [];
+  if (b.attachments !== undefined) {
+    if (!Array.isArray(b.attachments) || b.attachments.length > 3) return res.status(400).json({ error: 'حداکثر ۳ پیوست مجاز است' });
+    for (const a of b.attachments) {
+      const mm = /^data:(image\/(?:jpeg|png|webp|gif)|application\/pdf);base64,([A-Za-z0-9+/=]+)$/.exec(String(a && a.data || ''));
+      if (!mm) return res.status(400).json({ error: 'پیوست نامعتبر است (فقط تصویر یا PDF)' });
+      if (mm[2].length > (mm[1] === 'application/pdf' ? 7e6 : 3e6)) return res.status(413).json({ error: 'حجم پیوست زیاد است' });
+      atts.push({ kind: mm[1] === 'application/pdf' ? 'pdf' : 'image', mime: mm[1], b64: mm[2], name: String(a.name || 'file').replace(/[^\w.\- ]+/g, '_').slice(0, 80), dataUrl: a.data });
+    }
+  }
+  const hasImg = atts.some((a) => a.kind === 'image'), hasPdf = atts.some((a) => a.kind === 'pdf');
   let mid = int(b.model_id);
   if (!mid) {
-    const pm = (await pickModel(section ? 'teach' : 'chat')) || (section ? await pickModel('chat') : null);
+    const pm = (await pickModel(hasImg ? 'vision' : hasPdf ? 'pdf' : section ? 'teach' : 'chat')) || (section ? await pickModel('chat') : null);
     if (!pm) return res.status(400).json({ error: 'برای این بخش هنوز مدلی فعال نشده است' });
     mid = pm.id;
   }
   const m = await resolve(mid, 'text');
   if (m.error) return res.status(400).json({ error: m.error, refresh: !!m.stale });
+  if (hasImg && (m.roles || []).indexOf('vision') < 0) return res.status(400).json({ error: 'این مدل تصویر را نمی‌پذیرد؛ مدلی با برچسب «بینایی» انتخاب کنید' });
+  if (hasPdf && !(m.p.kind === 'anthropic' || m.p.kind === 'gemini' || (m.p.id === 'openai' && (m.roles || []).indexOf('pdf') > -1))) return res.status(400).json({ error: 'این مدل فایل PDF را نمی‌پذیرد (Claude، Gemini یا OpenAI را انتخاب کنید)' });
   const deny = await access(req.user);
   if (deny) return res.status(deny.code).json({ error: deny.msg });
   let chatId;
@@ -111,16 +134,25 @@ r.post('/chat', A.requireAuth, lim(30), ah(async (req, res) => {
   else chatId = (await db.one('INSERT INTO chats(user_id,title,section,grade) VALUES($1,$2,$3,$4) RETURNING id', [req.user.id, (section ? E.SECTIONS[section].name + ' · ' : '') + content.slice(0, 40), section, grade])).id;
   const from = int(b.edit_from);
   if (from) await db.q('DELETE FROM messages WHERE chat_id=$1 AND id>=$2', [chatId, from]);
-  const um = await db.one("INSERT INTO messages(chat_id,role,content) VALUES($1,'user',$2) RETURNING id", [chatId, content]);
+  const um = await db.one("INSERT INTO messages(chat_id,role,content) VALUES($1,'user',$2) RETURNING id", [chatId, atts.length ? content + '\n[پیوست: ' + atts.map((a) => a.name).join('، ') + ']' : content]);
   const hist = (await db.q('SELECT role,content FROM (SELECT id,role,content FROM messages WHERE chat_id=$1 ORDER BY id DESC LIMIT 30) t ORDER BY id', [chatId])).rows;
 
   // زمینه: منابع آماده + (در صورت نیاز) جستجوی اینترنت و ویدیو
-  let system = STYLE + (section ? E.teachPrompt(section, grade) : '') + (await resCtx(section, grade));
-  const sources = [], cands = [];
+  let system = STYLE + persona(req.user.prefs) + (section ? E.teachPrompt(section, grade) : '') + (await resCtx(section, grade));
+  const sources = [], cands = [], imgs = [];
   const q = content.slice(0, 200);
   try {
-    if (b.web === true || /جستجو|آخرین|امروز|اخبار/.test(content)) {
-      const ws = await W.webSearch(q);
+    const wantImg = /عکس|تصویر|تصاویر|image|photo|picture/i.test(content);
+    if (b.web === true || wantImg || /جستجو|آخرین|امروز|اخبار/.test(content)) {
+      const wantVid0 = /ویدی|ویدئو|یوتیوب|youtube|آپارات|فیلم/i.test(content);
+      const sr = await W.search(q, wantImg, wantVid0);
+      const ws = sr && sr.results;
+      const vc = W.videoCodes(((sr && sr.videos) || []).concat(ws || []));
+      if (vc.length) { vc.slice(0, 5).forEach((x) => cands.push(x.code)); system += '\nویدیوهای یافت‌شده (فقط با [[ویدیو: کد]] نشان بده):\n' + vc.slice(0, 5).map((x) => x.code + ' — ' + (x.title || 'ویدیو')).join('\n'); }
+      if (sr && sr.images && sr.images.length) {
+        sr.images.forEach((x) => imgs.push(x));
+        system += '\nتصاویر یافت‌شده (فقط با [[تصویر: img:شماره]] نشان بده):\n' + imgs.map((x, i) => 'img:' + (i + 1) + ' — ' + (x.title || 'تصویر')).join('\n');
+      }
       if (ws && ws.length) {
         ws.forEach((x) => sources.push({ title: x.title, url: x.url }));
         system += '\nنتایج جستجوی اینترنت (تاریخ امروز: ' + new Date().toISOString().slice(0, 10) + '):\n' + ws.map((x, i) => (i + 1) + '. ' + x.title + ' — ' + x.snippet + ' — ' + x.url).join('\n') + '\nاز این نتایج برای پاسخ استفاده کن و در پایان با عبارت «منابع:» شماره‌های استفاده‌شده را بنویس.';
@@ -129,7 +161,7 @@ r.post('/chat', A.requireAuth, lim(30), ah(async (req, res) => {
     if (/ویدی|ویدئو|یوتیوب|youtube|فیلم آموزشی/i.test(content)) {
       const yt = await W.ytSearch(q + (section ? ' آموزش' : ''));
       if (yt && yt.length) {
-        yt.forEach((x) => cands.push(x.id));
+        yt.forEach((x) => { if (cands.indexOf('yt:' + x.id) < 0) cands.push('yt:' + x.id); });
         system += '\nویدیوهای یافت‌شده (فقط از همین‌ها):\n' + yt.map((x) => 'yt:' + x.id + ' — ' + x.title).join('\n');
       }
     }
@@ -140,17 +172,20 @@ r.post('/chat', A.requireAuth, lim(30), ah(async (req, res) => {
   const send = (o) => res.write('data: ' + JSON.stringify(o) + '\n\n');
   let closed = false;
   res.on('close', () => { closed = true; });
-  send({ chat_id: chatId, user_msg_id: um.id, cands, sources });
+  send({ chat_id: chatId, user_msg_id: um.id, cands, sources, images: imgs.map((x) => ({ url: x.url, title: x.title })) });
   let full = '';
   try {
-    for await (const t of P.streamChat(m.p, m.key, m.model, hist, system)) {
+    for await (const t of P.streamChat(m.p, m.key, m.model, hist, system, atts)) {
       if (closed) break;
       if (typeof t === 'object') { if (t.truncated) send({ truncated: true }); continue; }
       full += t; send({ t });
     }
   } catch (e) { await logErr(m.p.id, e); await maybeFail(m, e); send({ error: e.message }); }
   // فقط ویدیوهای یافت‌شده توسط خود سرور معتبرند؛ شناسه ساختگی از متن ذخیره‌شده حذف می‌شود
-  full = full.replace(/\[\[\s*(?:ویدیو|ویدئو|video)\s*[:：]\s*yt:([\w-]{11})\s*\]\]/gi, function (mm, id) { return cands.indexOf(id) > -1 ? mm : ''; });
+  full = full.replace(/\[\[\s*(?:ویدیو|ویدئو|video)\s*[:：]\s*((?:yt|ap):[\w-]{4,12})\s*\]\]/gi, function (mm, code) { return cands.indexOf(code) > -1 ? mm : ''; });
+  // نشانه‌های تصویر به Markdown تبدیل می‌شود و تصویر غیرمعتبر (خارج از نتایج جستجو/ویکی‌مدیا) حذف می‌شود
+  full = full.replace(/\[\[\s*(?:تصویر|image)\s*[:：]\s*img:(\d{1,2})\s*\]\]/gi, function (mm, n) { const x = imgs[+n - 1]; return x ? '![' + String(x.title || 'تصویر').replace(/[\[\]()]/g, '') + '](' + x.url + ')' : ''; })
+    .replace(/!\[[^\]]*\]\((https?:\/\/[^)\s]+)\)/g, function (mm, u) { return imgs.some(function (i) { return i.url === u; }) || /^https:\/\/upload\.wikimedia\.org\//.test(u) ? mm : ''; });
   let aid = null;
   if (full) aid = (await db.one("INSERT INTO messages(chat_id,role,content,model) VALUES($1,'assistant',$2,$3) RETURNING id", [chatId, full, m.model])).id;
   send({ done: true, assistant_msg_id: aid });
@@ -231,7 +266,7 @@ r.post('/audio/stt', A.requireAuth, lim(15), ah(async (req, res) => {
   if (m.error) return res.status(400).json({ error: m.error, refresh: !!m.stale });
   const deny = await access(req.user);
   if (deny) return res.status(deny.code).json({ error: deny.msg });
-  try { res.json(await P.stt(m.p, m.key, m.model, buf, mm[1], 'fa')); }
+  try { res.json(await P.stt(m.p, m.key, m.model, buf, mm[1], 'fa', req.body.fmt === 'srt' ? 'srt' : 'json')); }
   catch (e) { await logErr(m.p.id, e); await maybeFail(m, e); res.status(502).json({ error: e.message }); }
 }));
 // تصویر آموزشی برای نمایش داخل چت (Wikimedia Commons)

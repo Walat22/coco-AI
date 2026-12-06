@@ -3,10 +3,10 @@ var AD = { tab: 'stats', open: null, q: '', f: 'all', mx: null, jt: null };
 var ROLES = [['chat', 'گفت‌وگو'], ['teach', 'تدریس'], ['code', 'کد'], ['image', 'تصویر'], ['video', 'ویدئو'], ['audio', 'صوت']];
 var A_ = '/api/admin/';
 function admin() {
-  var T = [['stats', 'آمار'], ['users', 'کاربران'], ['plans', 'پلن‌ها'], ['ai', 'هوش مصنوعی'], ['res', 'منابع آموزشی'], ['pay', 'درگاه‌ها'], ['tix', 'پشتیبانی'], ['ntf', 'اعلان‌ها'], ['set', 'تنظیمات'], ['logs', 'گزارش‌ها']];
+  var T = [['stats', 'آمار'], ['users', 'کاربران'], ['plans', 'پلن‌ها'], ['ai', 'هوش مصنوعی'], ['res', 'منابع آموزشی'], ['pay', 'درگاه‌ها'], ['gold', 'طلا'], ['tix', 'پشتیبانی'], ['ntf', 'اعلان‌ها'], ['set', 'تنظیمات'], ['logs', 'گزارش‌ها']];
   clearTimeout(AD.jt);
   $('p-adm').innerHTML = '<div class="tabs">' + T.map(function (t) { return '<button data-b data-c="#6c5cff" data-do="adtab" data-id="' + t[0] + '"' + (t[0] === AD.tab ? ' class="on" style="background:var(--pr)"' : '') + '>' + t[1] + '</button>'; }).join('') + '</div><div id="ad"></div>';
-  ({ stats: adStats, users: adUsers, plans: adPlans, ai: adAi, res: adRes, pay: adPay, tix: adTix, ntf: adNtf, set: adSet, logs: adLogs })[AD.tab]();
+  ({ stats: adStats, users: adUsers, plans: adPlans, ai: adAi, res: adRes, pay: adPay, gold: adGold, tix: adTix, ntf: adNtf, set: adSet, logs: adLogs })[AD.tab]();
 }
 function adErr(e) { $('ad').innerHTML = '<div class="note">' + esc(e.message) + '</div>'; }
 function adStats() {
@@ -113,6 +113,19 @@ function adPay() {
     $('ad').innerHTML = h;
   }).catch(adErr);
 }
+function adGold() {
+  Promise.all([api('GET', A_ + 'gold'), api('GET', A_ + 'gold/orders').catch(function () { return { orders: [] }; })]).then(function (r) {
+    var g = r[0], o = r[1].orders || [], kv = function (b) { return esc(Object.keys(b).slice(0, 5).map(function (k) { return k + ': ' + (typeof b[k] === 'object' ? '' : b[k]); }).join(' · ')); };
+    var h = '<div class="note">این بخش به API وال‌گلد وصل است. قیمت بازار برای کاربران بدون کلید هم نمایش داده می‌شود؛ کلید فقط برای دیدن موجودی و ثبت سفارش از حساب خود شما لازم است. کلید رمزنگاری‌شده در سرور می‌ماند.</div>' +
+      '<div class="box"><b>توکن (Bearer) وال‌گلد</b> <span class="pill ' + (g.configured ? 'ok' : '') + '">' + (g.configured ? 'ثبت شده' : 'ثبت نشده') + '</span><input id="gk" type="password" dir="ltr" placeholder="توکن API وال‌گلد" autocomplete="off" style="margin-top:8px"><button class="btn g" data-b data-c="#e9a319" data-do="goldkey">ذخیره کلید</button></div>';
+    if (g.configured) {
+      h += g.error ? '<div class="note">' + esc(g.error) + '</div>' : '<div class="box"><h3>موجودی حساب</h3>' + ((g.balances || []).map(function (b) { return '<div class="lsel" style="display:block;font-size:12px;direction:ltr;text-align:left">' + kv(b) + '</div>'; }).join('') || '<div class="empty">—</div>') + '</div>';
+      h += '<div class="box"><h3>ثبت سفارش از حساب خودتان</h3><div class="note">این سفارش واقعی است و از موجودی حساب وال‌گلد شما انجام می‌شود (پرداخت کاربران اینجا دخالتی ندارد).</div><select id="gos"><option value="GLD_18C_750TMN">طلای ۱۸ عیار</option><option value="SLV_925TMN">نقره ۹۲۵</option></select><select id="goi"><option value="buy">خرید</option><option value="sell">فروش</option></select><input id="goa" type="number" step="0.001" placeholder="مقدار (گرم)"><button class="btn" data-b data-c="#e9a319" data-do="goldorder">ثبت سفارش</button></div>';
+      h += '<div class="box"><h3>سفارش‌های اخیر</h3>' + (o.map(function (b) { return '<div class="lsel" style="display:block;font-size:12px;direction:ltr;text-align:left">' + kv(b) + '</div>'; }).join('') || '<div class="empty">سفارشی نیست</div>') + '</div>';
+    }
+    $('ad').innerHTML = h;
+  }).catch(adErr);
+}
 function adTix() {
   api('GET', A_ + 'tickets').then(function (j) {
     $('ad').innerHTML = j.tickets.map(function (t) {
@@ -179,6 +192,8 @@ function adminClick(d, b, id) {
   else if (d === 'mtxt') adDo(api('PUT', A_ + 'models/' + id, { txt_field: $('mtx' + id).value.trim() }), 'ثبت شد');
   else if (d === 'mok') { if (confirm('این مدل بدون آزمایش فعال شود؟ اگر کار نکند کاربران خطا می‌بینند.')) adDo(api('PUT', A_ + 'models/' + id, { status: 'ok', enabled: true }), 'فعال شد'); }
   else if (d === 'thprev') { PREVIEW = id || null; applySeason(); home(); toast(id ? 'پیش‌نمایش تم (ذخیره نمی‌شود)' : 'پیش‌نمایش پایان یافت'); }
+  else if (d === 'goldkey') adDo(api('PUT', A_ + 'gold', { key: $('gk').value }), 'کلید ذخیره شد');
+  else if (d === 'goldorder') { if (confirm('سفارش واقعی ثبت شود؟')) api('POST', A_ + 'gold/order', { symbol: $('gos').value, side: $('goi').value, amount: $('goa').value }).then(function () { toast('سفارش ثبت شد'); adGold(); }).catch(function (e) { toast(e.message); }); }
   else if (d === 'autotier') adDo(api('POST', A_ + 'models/auto-tier', {}), 'برای هر خدمت ۲ مدل رایگان تعیین شد');
   else if (d === 'resnew') adDo(api('POST', A_ + 'resources', { section: $('rs').value, grade: $('rg').value, kind: $('rk').value, title: $('rt').value, url: $('ru').value, download_url: $('rd').value }), 'افزوده شد');
   else if (d === 'resdel') adDo(api('DELETE', A_ + 'resources/' + id), 'حذف شد');

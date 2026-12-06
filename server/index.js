@@ -38,7 +38,8 @@ app.use(helmet({
   crossOriginEmbedderPolicy: false
 }));
 app.use(cookieParser());
-app.use(express.json({ limit: '5mb' }));
+const smallJson = express.json({ limit: '1mb' }), bigJson = express.json({ limit: '12mb' });
+app.use((req, res, next) => (/^\/api\/(chat|audio\/)/.test(req.path) || req.path === '/api/media/start' ? bigJson : smallJson)(req, res, next));
 app.use('/api', rateLimit({ windowMs: 15 * 60000, max: 600, standardHeaders: true, legacyHeaders: false, message: { error: 'درخواست زیاد؛ بعداً تلاش کنید' } }));
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60000, max: 40, message: { error: 'تلاش‌های ورود زیاد است' } }));
 app.use('/api', A.originCheck, A.loadUser);
@@ -46,6 +47,8 @@ app.use('/api', require('./routes/auth'));
 app.use('/api', require('./routes/user'));
 app.use('/api', require('./routes/edu'));
 app.use('/api', require('./routes/support'));
+const fin = require('./routes/fin');
+app.use('/api', fin);
 app.use('/api', require('./routes/ai'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api', (req, res) => res.status(404).json({ error: 'مسیر یافت نشد' }));
@@ -70,6 +73,7 @@ app.use((err, req, res, next) => { // eslint-disable-line
   const port = process.env.PORT || 3000;
   app.listen(port, () => console.log('کوکو روی پورت ' + port + ' اجرا شد'));
   // اعتبارسنجی خودکار مدل‌های جدید/بدون اعتبار: ۲۰ ثانیه بعد از شروع و هر ۶ ساعت
+  fin.startPoller();
   setTimeout(() => V.autoVerifyAll().catch(() => {}), 20000);
   setInterval(() => V.autoVerifyAll().catch(() => {}), 6 * 3600e3);
 })();

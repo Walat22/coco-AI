@@ -196,7 +196,7 @@ function sendChat() {
   if (EDU.on && edsOf(EDU.section).grades.length && !EDU.grade) { toast('پایه را انتخاب کنید'); return; }
   CH.busy = true; ta.value = '';
   var um = addMsg('u', txt), am = addMsg('a', ''), out = am.querySelector('.t');
-  var raw = '', cands = [], srcs = [], trunc = false, ferr = '', tm = null;
+  var raw = '', cands = [], srcs = [], imgs = [], trunc = false, ferr = '', tm = null;
   out.innerHTML = '<span class="dots"><span></span><span></span><span></span></span>';
   var p = { content: txt };
   if (!EDU.on) p.model_id = +mid;
@@ -209,6 +209,7 @@ function sendChat() {
     if (o.user_msg_id) um.setAttribute('data-id', o.user_msg_id);
     if (o.cands) cands = o.cands;
     if (o.sources) srcs = o.sources;
+    if (o.images) imgs = o.images;
     if (o.t) { raw += o.t; if (!tm) tm = setTimeout(paint, 90); }
     if (o.truncated) trunc = true;
     if (o.error) ferr = o.error;
@@ -218,7 +219,7 @@ function sendChat() {
     if (e.refresh) loadModels(function () { delete PICK.cm; var s2 = $('cm'); if (s2) s2.outerHTML = mp('text', 'cm', 'chat'); });
   }).then(function () {
     CH.busy = false; if (tm) clearTimeout(tm);
-    if (raw) { renderMd(out, raw, true); am.setAttribute('data-raw', raw); resolveMedia(out, cands); extras(am, srcs, trunc || !!ferr, ferr); }
+    if (raw) { renderMd(out, raw, true); am.setAttribute('data-raw', raw); resolveMedia(out, cands, imgs); extras(am, srcs, trunc || !!ferr, ferr); }
     else if (ferr) { am.className = 'm e'; out.textContent = ferr; }
     else if (am.parentNode) am.parentNode.removeChild(am);
     addActs(um, 'u'); if (am.className === 'm a') addActs(am, 'a');
@@ -457,11 +458,13 @@ function cleanMath(t) {
     .replace(/\^2/g, '²').replace(/\^3/g, '³').replace(/\{|\}/g, function (c) { return m ? '' : c; });
 }
 function mdInline(parent, t) {
-  var re = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*)/g, last = 0, m, n, tok;
+  var re = /(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|https?:\/\/[^\s)<>"]+|\*\*[^*]+\*\*|`[^`]+`|\*[^*\s][^*]*\*)/g, last = 0, m, n, tok, lm;
   while ((m = re.exec(t))) {
     if (m.index > last) parent.appendChild(document.createTextNode(cleanMath(t.slice(last, m.index))));
     tok = m[0];
-    if (tok.charAt(0) === '`') { n = document.createElement('code'); n.textContent = tok.slice(1, -1); }
+    if ((lm = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/.exec(tok))) { n = document.createElement('a'); n.href = lm[2]; n.target = '_blank'; n.rel = 'noopener noreferrer'; n.textContent = lm[1]; }
+    else if (/^https?:\/\//.test(tok)) { n = document.createElement('a'); n.href = tok; n.target = '_blank'; n.rel = 'noopener noreferrer'; n.textContent = tok.length > 45 ? tok.slice(0, 42) + '…' : tok; n.className = 'lk'; }
+    else if (tok.charAt(0) === '`') { n = document.createElement('code'); n.textContent = tok.slice(1, -1); }
     else if (tok.indexOf('**') === 0) { n = document.createElement('b'); n.textContent = cleanMath(tok.slice(2, -2)); }
     else { n = document.createElement('i'); n.textContent = cleanMath(tok.slice(1, -1)); }
     parent.appendChild(n); last = m.index + tok.length;
@@ -475,13 +478,23 @@ function renderMd(el, text, final) {
   var lines = String(text).replace(/\r/g, '').split('\n'), i = 0, n = lines.length, L, mm, d;
   while (i < n) {
     L = lines[i];
-    if (/^\s*```/.test(L)) {
-      var buf = []; i++;
+    if (/^\s*```/.test(L)) { // کادر قابل‌کپی: متن‌های ادبی/نامه جدا، کد جداگانه
+      var lang = ((/^\s*```\s*(\S*)/.exec(L) || [])[1] || '').replace(/[^\w\u0600-\u06FF-]/g, ''), buf = []; i++;
       while (i < n && !/^\s*```/.test(lines[i])) buf.push(lines[i++]);
-      i++; var pre = document.createElement('pre'), c = document.createElement('code'); c.textContent = buf.join('\n'); pre.appendChild(c); el.appendChild(pre); continue;
+      i++;
+      var tx = !lang || /^(متن|text|txt|lyrics|شعر|آهنگ|داستان|story|poem|نامه|ایمیل|email|مقاله)$/i.test(lang);
+      var cc = document.createElement('div'); cc.className = 'cc ' + (tx ? 'tx' : 'cd');
+      var hd = document.createElement('div'); hd.className = 'cch';
+      var cb = document.createElement('button'); cb.setAttribute('data-do', 'cpblk'); cb.textContent = 'کپی';
+      var lb = document.createElement('span'); lb.textContent = tx ? (lang || 'متن') : lang;
+      hd.appendChild(cb); hd.appendChild(lb);
+      var body = document.createElement(tx ? 'div' : 'pre'); body.className = 'ccb';
+      if (tx) body.textContent = buf.join('\n'); else { var cd = document.createElement('code'); cd.textContent = buf.join('\n'); body.appendChild(cd); }
+      cc.appendChild(hd); cc.appendChild(body); el.appendChild(cc); continue;
     }
     if (!L.trim() || /^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(L)) { i++; continue; }
     if ((mm = MK.exec(L))) { d = document.createElement('div'); d.className = 'mm'; d.setAttribute('data-k', mm[1]); d.setAttribute('data-a', mm[2]); d.innerHTML = '<div class="sk"></div>'; el.appendChild(d); i++; continue; }
+    if ((mm = /^\s*!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)\s*$/.exec(L)) || (mm = /^\s*()(https?:\/\/\S+\.(?:jpe?g|png|webp|gif)(?:\?\S*)?)\s*$/i.exec(L))) { d = document.createElement('div'); d.className = 'mm'; d.setAttribute('data-k', 'mdimg'); d.setAttribute('data-a', mm[2]); d.setAttribute('data-alt', mm[1] || ''); d.innerHTML = '<div class="sk"></div>'; el.appendChild(d); i++; continue; }
     if (/^\s*\[\[/.test(L) && L.indexOf(']]') < 0) { i++; continue; }
     if (/^\s*\|/.test(L)) {
       var tb = document.createElement('table'); tb.className = 'tbl'; var first = true;
@@ -523,12 +536,27 @@ function imgCard(d, q) {
   }).catch(function () { d.remove(); });
 }
 // نشانه‌های هوش مصنوعی را به تصویر/ویدیو/پادکست/جزوه تبدیل می‌کند؛ ویدیوی یوتیوب فقط اگر در فهرست یافت‌شده باشد
-function resolveMedia(root, cands) {
+function showImg(d, url, cap, page) {
+  if (!/^https:\/\//.test(url)) { d.remove(); return; }
+  d.innerHTML = ''; var f = document.createElement('figure'), im = document.createElement('img'), c = document.createElement('figcaption');
+  im.setAttribute('referrerpolicy', 'no-referrer'); im.setAttribute('loading', 'lazy'); im.alt = cap || ''; im.src = url;
+  im.onerror = function () { d.remove(); }; im.addEventListener('click', function () { fsReq(f); });
+  c.textContent = cap || '';
+  if (page && /^https:\/\//.test(page)) { c.appendChild(document.createTextNode(' · ')); var a = document.createElement('a'); a.href = page; a.target = '_blank'; a.rel = 'noopener noreferrer'; a.textContent = 'منبع'; c.appendChild(a); }
+  f.appendChild(im); if (cap) f.appendChild(c); d.appendChild(f);
+}
+function resolveMedia(root, cands, imgs) {
   [].forEach.call(root.querySelectorAll('.mm:not([data-done])'), function (d) {
     d.setAttribute('data-done', '1');
     var k = d.getAttribute('data-k'), a = d.getAttribute('data-a'), m;
+    if (k === 'mdimg') { // در پخش زنده فقط تصاویر یافت‌شده توسط خود سرور؛ در تاریخچه، سرور قبلاً بررسی کرده
+      var okU = imgs ? (imgs.some(function (x) { return x.url === a; }) || /^https:\/\/upload\.wikimedia\.org\//.test(a)) : true;
+      if (okU) showImg(d, a, d.getAttribute('data-alt')); else d.remove();
+      return;
+    }
+    if ((m = /^img:(\d{1,2})$/.exec(a)) && /تصویر|image/i.test(k)) { var x = imgs && imgs[+m[1] - 1]; if (x) showImg(d, x.url, x.title); else d.remove(); return; }
     if (/تصویر|image/i.test(k)) { imgCard(d, a.slice(0, 100)); return; }
-    if ((m = /^yt:([\w-]{11})$/.exec(a))) { if (cands && cands.indexOf(m[1]) < 0) d.remove(); else { d.innerHTML = ''; playIn(d, 'https://youtu.be/' + m[1], false); } return; }
+    if ((m = /^(yt|ap):([\w-]{4,12})$/.exec(a))) { if (cands && cands.indexOf(a) < 0) d.remove(); else { d.innerHTML = ''; playIn(d, m[1] === 'yt' ? 'https://youtu.be/' + m[2] : 'https://www.aparat.com/v/' + m[2], false); } return; }
     if (/^\d{1,9}$/.test(a)) libRes(d, +a); else d.remove();
   });
 }
@@ -655,7 +683,8 @@ function applySeason() {
 }
 function seasonBanner() {
   if (!ACT_SEASON) return '';
-  var b = SEASONS[ACT_SEASON].ban, g = b.g === 'candle' ? '<span class="candle"><i></i></span>' : b.g === 'moon' ? '<span class="moon"></span>' : '<span class="gl">' + b.g + '</span>';
+  var b = SEASONS[ACT_SEASON].ban; if (!b) return '';
+  var g = b.g === 'candle' ? '<span class="candle"><i></i></span>' : b.g === 'moon' ? '<span class="moon"></span>' : '<span class="gl">' + b.g + '</span>';
   return '<div class="yb">' + g + '<div><b>' + esc(b.t) + '</b><small>' + esc(b.s) + '</small></div>' + (b.g === 'candle' ? '<span class="moon"></span>' : '') + '</div>';
 }
 var _show = show;

@@ -37,6 +37,14 @@ r.put('/profile', A.requireAuth, ah(async (req, res) => {
   res.json({ ok: true });
 }));
 
+r.get('/me/prefs', A.requireAuth, (req, res) => res.json({ prefs: req.user.prefs || {} }));
+r.put('/me/prefs', A.requireAuth, ah(async (req, res) => {
+  const b = req.body || {}, p = {};
+  if (['friendly', 'formal', 'brief', 'teacher', 'funny', ''].indexOf(b.tone) > -1) p.tone = b.tone;
+  if (typeof b.custom === 'string') p.custom = b.custom.slice(0, 300);
+  await db.q('UPDATE users SET prefs=$1 WHERE id=$2', [Object.assign({}, req.user.prefs || {}, p), req.user.id]);
+  res.json({ ok: true });
+}));
 r.get('/plans', ah(async (req, res) => {
   const p = await db.q('SELECT id,code,name,days,price,features FROM plans WHERE active ORDER BY sort,id');
   res.json({ plans: p.rows });

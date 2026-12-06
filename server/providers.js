@@ -121,9 +121,17 @@ async function* sse(resp) {
   }
 }
 // متن را به‌صورت رشته و پایان ناقص (طول) را به‌صورت { truncated: true } برمی‌گرداند
-async function* streamChat(p, key, model, messages, system) {
+async function* streamChat(p, key, model, messages, system, attach) {
+  attach = attach || [];
+  const last = messages[messages.length - 1];
   if (OA(p)) {
-    const body = { model, messages: system ? [{ role: 'system', content: system }].concat(messages) : messages, stream: true };
+    let msgs = messages;
+    if (attach.length) {
+      const parts = [{ type: 'text', text: last.content }];
+      attach.forEach((a) => { if (a.kind === 'image') parts.push({ type: 'image_url', image_url: { url: a.dataUrl } }); else if (p.id === 'openai') parts.push({ type: 'file', file: { filename: a.name, file_data: a.dataUrl } }); });
+      msgs = messages.slice(0, -1).concat([{ role: 'user', content: parts }]);
+    }
+    const body = { model, messages: system ? [{ role: 'system', content: system }].concat(msgs) : msgs, stream: true };
     if (p.id !== 'openai') { body.max_tokens = 4096; body.temperature = 0.5; } // مدل‌های جدید OpenAI این پارامترها را نمی‌پذیرند
     const r = await http(oaBase(p) + '/chat/completions', { method: 'POST', headers: bearer(key), body: JSON.stringify(body) }, 120000);
     for await (const d of sse(r)) {
@@ -132,13 +140,13 @@ async function* streamChat(p, key, model, messages, system) {
   } else if (p.kind === 'anthropic') {
     const r = await http(p.base_url + '/messages', {
       method: 'POST', headers: { 'x-api-key': key, 'anthropic-version': '2023-06-01', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ model, max_tokens: 4096, temperature: 0.5, messages, stream: true, system: system || undefined })
+      body: JSON.stringify({ model, max_tokens: 4096, temperature: 0.5, messages: attach.length ? messages.slice(0, -1).concat([{ role: 'user', content: attach.map((a) => (a.kind === 'image' ? { type: 'image', source: { type: 'base64', media_type: a.mime, data: a.b64 } } : { type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: a.b64 } })).concat([{ type: 'text', text: last.content }]) }]) : messages, stream: true, system: system || undefined })
     }, 120000);
     for await (const d of sse(r)) {
       try { const j = JSON.parse(d); if (j.type === 'content_block_delta' && j.delta && j.delta.text) yield j.delta.text; if (j.type === 'message_delta' && j.delta && j.delta.stop_reason === 'max_tokens') yield { truncated: true }; } catch (e) {}
     }
   } else if (p.kind === 'gemini') {
-    const contents = messages.map((m) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: [{ text: m.content }] }));
+    const contents = messages.map((m, i) => ({ role: m.role === 'assistant' ? 'model' : 'user', parts: (i === messages.length - 1 && attach.length ? attach.map((a) => ({ inlineData: { mimeType: a.mime, data: a.b64 } })) : []).concat([{ text: m.content }]) }));
     const body = { contents, generationConfig: { temperature: 0.5, maxOutputTokens: 4096 } };
     if (system) body.systemInstruction = { parts: [{ text: system }] };
     const r = await http(p.base_url + '/models/' + encodeURIComponent(model) + ':streamGenerateContent?alt=sse', { method: 'POST', headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) }, 120000);
@@ -192,13 +200,14 @@ async function tts(p, key, model, text, voice) {
   return { b64: Buffer.from(await r.arrayBuffer()).toString('base64'), mime: 'audio/mpeg' };
 }
 // گفتار به متن (Whisper سازگار با OpenAI؛ Groq سهمیه رایگان دارد)
-async function stt(p, key, model, buf, mime, lang) {
+async function stt(p, key, model, buf, mime, lang, fmt) {
   if (!OA(p) || p.kind === 'cloudflare') throw new Error('گفتار به متن برای این ارائه‌دهنده پشتیبانی نمی‌شود');
   const fd = new FormData();
   fd.append('file', new Blob([buf], { type: mime || 'audio/webm' }), 'audio.' + (/wav/.test(mime) ? 'wav' : /mp4|m4a/.test(mime) ? 'm4a' : /ogg/.test(mime) ? 'ogg' : 'webm'));
-  fd.append('model', model); fd.append('response_format', 'json');
+  fd.append('model', model); fd.append('response_format', fmt === 'srt' ? 'srt' : 'json');
   if (lang) fd.append('language', lang);
   const r = await http(oaBase(p) + '/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + key }, body: fd }, 120000);
+  if (fmt === 'srt') return { text: String(await r.text()).trim() };
   const j = await r.json();
   return { text: String(j.text || '').trim() };
 }

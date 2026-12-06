@@ -19,6 +19,47 @@ exports.webSearch = async function (q) {
   }
   return null;
 };
+// جستجوی وب + تصاویر مرتبط (Tavily یا Brave). فقط آدرس‌های https برگردانده می‌شود
+exports.search = async function (q, wantImg, wantVid) {
+  const c = await cfg();
+  if (!c.provider || !c.key_enc) return null;
+  const key = decrypt(c.key_enc), https = (u) => typeof u === 'string' && /^https:\/\/[^\s]{4,500}$/.test(u);
+  let results = [], images = [], videos = [];
+  if (c.provider === 'tavily') {
+    const j = await (await http('https://api.tavily.com/search', { method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: q, max_results: 5, include_images: !!wantImg, include_image_descriptions: !!wantImg }) }, 20000)).json();
+    results = (j.results || []).slice(0, 5).map((r) => ({ title: strip(r.title).slice(0, 120), url: r.url, snippet: strip(r.content).slice(0, 300) }));
+    images = (j.images || []).map((x) => (typeof x === 'string' ? { url: x, title: '' } : { url: x.url, title: strip(x.description).slice(0, 100) })).filter((x) => https(x.url)).slice(0, 4);
+  } else if (c.provider === 'brave') {
+    const hd = { 'X-Subscription-Token': key, Accept: 'application/json' };
+    const j = await (await http('https://api.search.brave.com/res/v1/web/search?count=5&q=' + encodeURIComponent(q), { headers: hd }, 15000)).json();
+    results = ((j.web && j.web.results) || []).slice(0, 5).map((r) => ({ title: strip(r.title).slice(0, 120), url: r.url, snippet: strip(r.description).slice(0, 300) }));
+    if (wantImg) {
+      try {
+        const ji = await (await http('https://api.search.brave.com/res/v1/images/search?count=4&safesearch=strict&q=' + encodeURIComponent(q), { headers: hd }, 15000)).json();
+        images = (ji.results || []).map((x) => ({ url: (x.thumbnail && x.thumbnail.src) || (x.properties && x.properties.url), title: strip(x.title).slice(0, 100) })).filter((x) => https(x.url)).slice(0, 4);
+      } catch (e) { /* تصویر اختیاری است */ }
+    }
+    if (wantVid) {
+      try {
+        const jv = await (await http('https://api.search.brave.com/res/v1/videos/search?count=5&safesearch=strict&q=' + encodeURIComponent(q), { headers: hd }, 15000)).json();
+        videos = (jv.results || []).map((x) => ({ url: x.url, title: strip(x.title).slice(0, 100) }));
+      } catch (e) { /* ویدیو اختیاری است */ }
+    }
+  }
+  return { results, images, videos };
+};
+// ویدیوهای قابل نمایش (یوتیوب/آپارات) از میان آدرس‌ها: ['yt:ID' یا 'ap:HASH']
+exports.videoCodes = function (items) {
+  const out = [];
+  (items || []).forEach((x) => {
+    const u = typeof x === 'string' ? x : (x && x.url) || '', t = (x && x.title) || '';
+    let m = /(?:youtube\.com\/watch\?(?:[^#]*&)?v=|youtu\.be\/|youtube\.com\/embed\/)([\w-]{11})/.exec(u);
+    if (m) { if (!out.some((o) => o.code === 'yt:' + m[1])) out.push({ code: 'yt:' + m[1], title: t }); return; }
+    m = /aparat\.com\/v\/(\w{4,12})/.exec(u);
+    if (m && !out.some((o) => o.code === 'ap:' + m[1])) out.push({ code: 'ap:' + m[1], title: t });
+  });
+  return out;
+};
 exports.ytSearch = async function (q) {
   const c = await cfg();
   if (!c.yt_key_enc) return null;

@@ -136,6 +136,17 @@ DO $$ BEGIN
     INSERT INTO settings(key,value) VALUES('m_status2','true');
   END IF;
 END $$;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS prefs JSONB NOT NULL DEFAULT '{}';
+CREATE TABLE IF NOT EXISTS price_ticks(
+  id BIGSERIAL PRIMARY KEY,
+  symbol TEXT NOT NULL,
+  price NUMERIC NOT NULL,
+  ts TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS price_ticks_s ON price_ticks(symbol, ts);
+-- مدل‌های متنی بینا (تصویر) و دارای ورودی PDF
+UPDATE models SET roles=array_append(roles,'vision') WHERE kind='text' AND NOT ('vision'=ANY(roles)) AND model_id ~* '(gpt-4o|gpt-4\.1|gpt-5|o4-mini|vision|-vl|gemini|claude|llama-4|llama-3\.2-(11|90)b|pixtral|llava|grok-.*vision)';
+UPDATE models SET roles=array_append(roles,'pdf') WHERE kind='text' AND NOT ('pdf'=ANY(roles)) AND model_id ~* '(gpt-4o|gpt-4\.1|gpt-5|gemini|claude)';
 CREATE TABLE IF NOT EXISTS tickets(
   id SERIAL PRIMARY KEY,
   user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,

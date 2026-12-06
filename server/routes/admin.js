@@ -5,6 +5,7 @@ const P = require('../providers');
 const { encrypt, decrypt } = require('../crypto');
 const R = require('../roles');
 const V = require('../verify');
+const WG = require('../wallgold');
 const push = require('../push');
 const { ah, int, str } = require('../util');
 const { SECTIONS } = require('../edu');
@@ -310,6 +311,37 @@ r.put('/search', ah(async (req, res) => {
   await db.q("INSERT INTO settings(key,value) VALUES('search',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [c]);
   await log(req, 'search.update', {});
   res.json({ ok: true });
+}));
+// ---- طلا (وال‌گلد): کلید، موجودی، ثبت سفارش از حساب خود توسعه‌دهنده ----
+const goldErr = (res, e) => res.status(502).json({ error: (e && e.message) || 'خطای وال‌گلد' });
+r.get('/gold', ah(async (req, res) => {
+  const key = await WG.getKey();
+  if (!key) return res.json({ configured: false });
+  try { const b = await WG.call('/api/v1/account/balances', {}, key); res.json({ configured: true, balances: b.result || [] }); }
+  catch (e) { res.json({ configured: true, error: e.message }); }
+}));
+r.put('/gold', ah(async (req, res) => {
+  const k = str(req.body && req.body.key, 10, 2000);
+  if (!k) return res.status(400).json({ error: 'کلید (توکن) معتبر وارد کنید' });
+  await WG.setKey(k); await log(req, 'gold.key_set', {});
+  res.json({ ok: true });
+}));
+r.post('/gold/order', ah(async (req, res) => {
+  const b = req.body || {}, key = await WG.getKey();
+  if (!key) return res.status(400).json({ error: 'ابتدا کلید وال‌گلد را ثبت کنید' });
+  if (WG.SYMBOLS.indexOf(b.symbol) < 0 || ['buy', 'sell'].indexOf(b.side) < 0 || !/^\d{1,5}(\.\d{1,3})?$/.test(String(b.amount)) || Number(b.amount) <= 0) return res.status(400).json({ error: 'نماد، سمت یا مقدار نامعتبر است' });
+  try {
+    await WG.call('/api/v1/account/price?symbol=' + b.symbol + '&side=' + b.side, {}, key); // قیمت باید قبل از ثبت سفارش گرفته شود (ttl ۳۰ ثانیه)
+    const o = await WG.call('/api/v1/account/orders', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ symbol: b.symbol, side: b.side, orderAmount: String(b.amount), clientId: 'coco-' + Date.now() }) }, key);
+    await log(req, 'gold.order', { symbol: b.symbol, side: b.side, amount: b.amount });
+    res.json({ ok: true, result: o.result || o });
+  } catch (e) { goldErr(res, e); }
+}));
+r.get('/gold/orders', ah(async (req, res) => {
+  const key = await WG.getKey();
+  if (!key) return res.json({ orders: [] });
+  try { const o = await WG.call('/api/v1/account/orders', {}, key); res.json({ orders: Array.isArray(o.result) ? o.result.slice(0, 30) : (o.result && o.result.items) || [] }); }
+  catch (e) { goldErr(res, e); }
 }));
 // ---- پشتیبانی و اعلان‌ها ----
 r.get('/tickets', ah(async (req, res) => res.json({ tickets: (await db.q('SELECT t.id,t.subject,t.body,t.reply,t.status,t.created_at,u.email FROM tickets t JOIN users u ON u.id=t.user_id ORDER BY (t.status=\'open\') DESC, t.id DESC LIMIT 100')).rows })));
