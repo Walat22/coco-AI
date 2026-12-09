@@ -61,6 +61,8 @@ async function loadUser(req, res, next) {
 const requireAuth = (req, res, next) => (req.user ? next() : res.status(401).json({ error: 'ابتدا وارد حساب شوید' }));
 const requireAdmin = (req, res, next) => (req.user && req.user.is_admin ? next() : res.status(403).json({ error: 'دسترسی غیرمجاز' }));
 function originCheck(req, res, next) {
+  // مایکت callback را با POST مرورگر می‌فرستد؛ اعتبار آن در مسیر callback با امضا و API سروربه‌سرور بررسی می‌شود.
+  if (req.originalUrl.split('?')[0] === '/api/pay/myket/callback') return next();
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   const o = req.get('origin');
   const base = (process.env.APP_URL || '').replace(/\/+$/, '');

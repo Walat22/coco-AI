@@ -179,9 +179,14 @@ CREATE TABLE IF NOT EXISTS gateways(
   enabled BOOLEAN NOT NULL DEFAULT false,
   config_enc TEXT
 );
-INSERT INTO gateways(id,name) VALUES ('zarinpal','زرین‌پال (وب)'),('myket','مایکت (درون‌پرداخت APK)') ON CONFLICT DO NOTHING;
+INSERT INTO gateways(id,name) VALUES ('zarinpal','زرین‌پال (وب)'),('myket','مایکت (وب‌اپلیکیشن و APK)') ON CONFLICT DO NOTHING;
+UPDATE gateways SET name='مایکت (وب‌اپلیکیشن و APK)' WHERE id='myket';
 ALTER TABLE plans ADD COLUMN IF NOT EXISTS sku TEXT;
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS gateway TEXT NOT NULL DEFAULT 'zarinpal';
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS myket_purchase_token TEXT;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS myket_consumed BOOLEAN NOT NULL DEFAULT false;
+CREATE UNIQUE INDEX IF NOT EXISTS payments_myket_purchase_token_unique
+  ON payments(myket_purchase_token) WHERE myket_purchase_token IS NOT NULL;
 -- پلن‌های اولیه (قیمت‌ها فقط مقدار اولیه‌اند و از پنل توسعه‌دهنده قابل تغییرند)
 INSERT INTO plans(code,name,days,price,features,sort) VALUES
  ('weekly','هفتگی',7,20,ARRAY['دسترسی به چت و ابزارها'],1),

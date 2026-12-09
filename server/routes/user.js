@@ -1,4 +1,5 @@
 const express = require('express');
+const crypto = require('crypto');
 const db = require('../db');
 const A = require('../auth');
 const { decrypt } = require('../crypto');
@@ -46,13 +47,26 @@ r.put('/me/prefs', A.requireAuth, ah(async (req, res) => {
   res.json({ ok: true });
 }));
 r.get('/plans', ah(async (req, res) => {
-  const p = await db.q('SELECT id,code,name,days,price,features FROM plans WHERE active ORDER BY sort,id');
+  const p = await db.q('SELECT id,code,name,days,price,features,sku FROM plans WHERE active ORDER BY sort,id');
   res.json({ plans: p.rows });
 }));
 r.get('/subscription', A.requireAuth, ah(async (req, res) => {
   res.json({ subscription: await A.activeSub(req.user.id) });
 }));
 r.get('/payments', A.requireAuth, ah(async (req, res) => {
+  const pending = await db.q(
+    `SELECT p.id,p.myket_purchase_token,pl.sku FROM payments p
+     JOIN plans pl ON pl.id=p.plan_id
+     WHERE p.user_id=$1 AND p.gateway='myket' AND p.status='paid'
+       AND p.myket_purchase_token IS NOT NULL AND p.myket_consumed=false
+     ORDER BY p.id DESC LIMIT 10`, [req.user.id]
+  );
+  const my = await gw('myket');
+  if (my.enabled && my.cfg.package && my.cfg.token) {
+    for (const item of pending.rows) {
+      await consumeMyketPurchase(item.id, my.cfg.package, item.sku, item.myket_purchase_token, my.cfg.token);
+    }
+  }
   const p = await db.q(`SELECT p.id,p.amount,p.status,p.ref_id,p.created_at,pl.name AS plan FROM payments p LEFT JOIN plans pl ON pl.id=p.plan_id WHERE p.user_id=$1 ORDER BY p.id DESC LIMIT 50`, [req.user.id]);
   res.json({ payments: p.rows });
 }));
@@ -70,7 +84,7 @@ async function zpMerchant() {
 }
 r.get('/pay/options', ah(async (req, res) => {
   const my = await gw('myket');
-  res.json({ zarinpal: !!(await zpMerchant()), myket: my.enabled && !!my.cfg.package && !!my.cfg.token, myket_key: my.cfg.rsa_public || '' }); // کلید عمومی RSA برای APK است و محرمانه نیست
+  res.json({ zarinpal: !!(await zpMerchant()), myket: my.enabled && !!my.cfg.package && !!my.cfg.token && !!my.cfg.rsa_public });
 }));
 // ---- پرداخت زرین‌پال: مبلغ همیشه از دیتابیس خوانده می‌شود، نه از کاربر ----
 const ZP = 'https://api.zarinpal.com/pg/v4/payment/';
@@ -111,6 +125,145 @@ r.get('/pay/callback', ah(async (req, res) => {
     await client.query('COMMIT');
   } catch (e) { await client.query('ROLLBACK'); throw e; } finally { client.release(); }
   home('ok');
+}));
+
+// ---- مایکت Web Application: شروع خرید و callback مرورگر ----
+const MYKET_API = 'https://developer.myket.ir/api/partners/applications/';
+async function consumeMyketPurchase(paymentId, packageName, sku, purchaseToken, accessToken) {
+  const url = MYKET_API + encodeURIComponent(packageName) + '/purchases/products/' +
+    encodeURIComponent(sku) + '/tokens/' + encodeURIComponent(purchaseToken) + '/consume';
+  try {
+    const response = await fetch(url, {
+      method: 'PUT',
+      headers: { 'X-Access-Token': accessToken, 'Content-Type': 'application/json', Accept: 'application/json' },
+      signal: AbortSignal.timeout(15000)
+    });
+    let data = {};
+    try { data = await response.json(); } catch (e) {}
+    // Myket returns SkuAlreadyConsumed when a previous attempt succeeded but its DB update did not.
+    const consumed = (response.ok && (data.code === 200 || data.messageCode === 'Successful')) ||
+      (response.status === 400 && data.messageCode === 'SkuAlreadyConsumed');
+    if (!consumed) return false;
+    await db.q('UPDATE payments SET myket_consumed=true WHERE id=$1 AND gateway=$2', [paymentId, 'myket']);
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+function myketCallbackUrl(payload) {
+  return process.env.APP_URL.replace(/\/+$/, '') + '/api/pay/myket/callback?order=' + encodeURIComponent(payload);
+}
+r.post('/pay/myket/start', A.requireAuth, ah(async (req, res) => {
+  const g = await gw('myket');
+  if (!g.enabled || !g.cfg.package || !g.cfg.token || !g.cfg.rsa_public) {
+    return res.status(503).json({ error: 'درگاه وب مایکت کامل پیکربندی نشده است' });
+  }
+  const planId = int(req.body && req.body.plan_id);
+  const plan = planId && await db.one('SELECT * FROM plans WHERE id=$1 AND active', [planId]);
+  if (!plan || !plan.sku) return res.status(400).json({ error: 'برای این پلن شناسه محصول مایکت (SKU) ثبت نشده است' });
+
+  const payload = 'coco_' + crypto.randomBytes(24).toString('hex');
+  const authority = 'myketweb:' + payload;
+  await db.q("INSERT INTO payments(user_id,plan_id,amount,authority,status,gateway) VALUES($1,$2,$3,$4,'pending','myket')", [req.user.id, plan.id, plan.price, authority]);
+
+  const url = MYKET_API + encodeURIComponent(g.cfg.package) + '/purchases/iap/start';
+  let response, data;
+  try {
+    response = await fetch(url, {
+      method: 'POST',
+      headers: { 'X-Access-Token': g.cfg.token, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ skuId: plan.sku, callbackUrl: myketCallbackUrl(payload), developerPayload: payload }),
+      signal: AbortSignal.timeout(15000)
+    });
+    data = await response.json();
+  } catch (e) {
+    await db.q("UPDATE payments SET status='failed' WHERE authority=$1 AND status='pending'", [authority]);
+    return res.status(502).json({ error: 'ارتباط با سرویس شروع خرید مایکت برقرار نشد' });
+  }
+  let paymentUrl = '';
+  try { const u = new URL(data && data.url); if (u.protocol === 'https:' && u.hostname === 'iap.myket.ir') paymentUrl = u.toString(); } catch (e) {}
+  if (!response.ok || !paymentUrl) {
+    await db.q("UPDATE payments SET status='failed' WHERE authority=$1 AND status='pending'", [authority]);
+    return res.status(502).json({ error: (data && data.message) || 'مایکت لینک پرداخت معتبر برنگرداند' });
+  }
+  res.json({ url: paymentUrl });
+}));
+
+// مایکت فرم را با application/x-www-form-urlencoded از مرورگر کاربر POST می‌کند.
+r.post('/pay/myket/callback', express.urlencoded({ extended: false, limit: '64kb', parameterLimit: 10 }), ah(async (req, res) => {
+  const home = (s) => res.redirect('/?pay=' + s);
+  const body = req.body || {};
+  const payload = str(req.query.order, 1, 100);
+  const rawInvoice = typeof body.invoice === 'string' ? body.invoice : '';
+  const signature = typeof body.signature === 'string' ? body.signature : '';
+  if (!payload || !rawInvoice || !signature || !['Successful', 'AlreadyPaid'].includes(body.status)) return home('failed');
+
+  const g = await gw('myket');
+  if (!g.enabled || !g.cfg.package || !g.cfg.token || !g.cfg.rsa_public) return home('failed');
+  let invoice;
+  try {
+    // امضا باید روی رشته خام invoice پس از URL-decode بررسی شود؛ JSON را قبل از verify بازسازی نکنید.
+    const pub = crypto.createPublicKey({ key: Buffer.from(g.cfg.rsa_public, 'base64'), format: 'der', type: 'spki' });
+    const valid = crypto.verify('RSA-SHA1', Buffer.from(rawInvoice, 'utf8'), { key: pub, padding: crypto.constants.RSA_PKCS1_PADDING }, Buffer.from(signature, 'base64'));
+    if (!valid) return home('failed');
+    invoice = JSON.parse(rawInvoice);
+  } catch (e) { return home('failed'); }
+
+  if (!invoice || invoice.developerPayload !== payload || invoice.packageName !== g.cfg.package || !invoice.productId || !invoice.purchaseToken || invoice.purchaseState !== 0) return home('failed');
+  const authority = 'myketweb:' + payload;
+  const pay = await db.one('SELECT * FROM payments WHERE authority=$1 AND gateway=$2', [authority, 'myket']);
+  if (!pay) return home('failed');
+  const plan = await db.one('SELECT * FROM plans WHERE id=$1 AND sku=$2 AND active', [pay.plan_id, invoice.productId]);
+  if (!plan) return home('failed');
+
+  // امضای callback به‌تنهایی کافی نیست؛ خرید باید با API سروربه‌سرور مایکت هم تأیید شود.
+  let verified;
+  try {
+    const verifyUrl = MYKET_API + encodeURIComponent(g.cfg.package) + '/purchases/products/' + encodeURIComponent(plan.sku) + '/verify';
+    const vr = await fetch(verifyUrl, {
+      method: 'POST',
+      headers: { 'X-Access-Token': g.cfg.token, 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ tokenId: invoice.purchaseToken }),
+      signal: AbortSignal.timeout(15000)
+    });
+    verified = await vr.json();
+    // بعضی پاسخ‌های قدیمی API ممکن است developerPayload خالی برگردانند؛
+    // payload امضاشده‌ی invoice در بالا با سفارش داخلی تطبیق داده شده است.
+    if (!vr.ok || !verified || verified.purchaseState !== 0 ||
+        (verified.developerPayload && verified.developerPayload !== payload)) return home('failed');
+  } catch (e) { return home('failed'); }
+
+  const client = await db.pool.connect();
+  let granted = false;
+  try {
+    await client.query('BEGIN');
+    const locked = await client.query('SELECT * FROM payments WHERE id=$1 FOR UPDATE', [pay.id]);
+    const current = locked.rows[0];
+    if (!current) { await client.query('ROLLBACK'); return home('failed'); }
+    if (current.status !== 'paid') {
+      if (current.status !== 'pending') { await client.query('ROLLBACK'); return home('failed'); }
+      const up = await client.query(
+        "UPDATE payments SET status='paid', ref_id=$1, myket_purchase_token=$2 WHERE id=$3 AND status='pending' AND gateway='myket' RETURNING id",
+        [String(invoice.orderId || invoice.purchaseToken), invoice.purchaseToken, pay.id]
+      );
+      if (up.rowCount) {
+        await A.grantPlan(pay.user_id, pay.plan_id, client);
+        granted = true;
+      }
+    } else if (current.myket_purchase_token && current.myket_purchase_token !== invoice.purchaseToken) {
+      await client.query('ROLLBACK');
+      return home('failed');
+    }
+    await client.query('COMMIT');
+  } catch (e) {
+    await client.query('ROLLBACK');
+    throw e;
+  } finally { client.release(); }
+
+  // محصول مصرف‌شدنی پس از تحویل اشتراک مصرف می‌شود. در صورت اختلال شبکه،
+  // توکن خرید ذخیره می‌ماند تا callback تکراری یا درخواست تاریخچه بتواند تلاش را تکرار کند.
+  await consumeMyketPurchase(pay.id, g.cfg.package, plan.sku, invoice.purchaseToken, g.cfg.token);
+  return home('ok');
 }));
 
 // ---- مایکت (درون‌پرداخت APK): برنامه اندروید توکن خرید را می‌فرستد و سرور آن را مستقیم از مایکت تأیید می‌کند ----

@@ -381,9 +381,15 @@ acc = function () {
 };
 plans = function () {
   $('p-plans').innerHTML = '<div class="note" id="pn">در حال دریافت قیمت‌ها از سرور...</div><div id="pl"></div>';
-  api('GET', '/api/plans').then(function (j) {
-    $('pn').textContent = SUB ? 'اشتراک شما تا ' + fdate(SUB.ends_at) + ' فعال است؛ خرید جدید به انتهای آن اضافه می‌شود.' : 'یکی از پلن‌ها را انتخاب کنید.';
-    $('pl').innerHTML = (j.plans || []).map(function (p) { return '<div class="box plan"><div><b>اشتراک ' + esc(p.name) + '</b><small>' + p.days + ' روز · ' + fmoney(p.price) + (p.features && p.features.length ? '<br>' + esc(p.features.join('، ')) : '') + '</small></div><button class="btn" data-b data-c="#6c5cff" data-do="buy" data-id="' + p.id + '">خرید</button></div>'; }).join('') || '<div class="empty">پلنی فعال نیست</div>';
+  Promise.all([api('GET', '/api/plans'), api('GET', '/api/pay/options')]).then(function (all) {
+    var j = all[0], opt = all[1];
+    $('pn').textContent = SUB ? 'اشتراک شما تا ' + fdate(SUB.ends_at) + ' فعال است؛ خرید جدید به انتهای آن اضافه می‌شود.' : 'یکی از پلن‌ها و روش پرداخت را انتخاب کنید.';
+    $('pl').innerHTML = (j.plans || []).map(function (p) {
+      var buttons = '';
+      if (opt.zarinpal) buttons += '<button class="btn" data-b data-c="#6c5cff" data-do="buy" data-id="' + p.id + '">پرداخت با زرین‌پال</button>';
+      if (opt.myket && p.sku) buttons += '<button class="btn g" data-b data-c="#4c8dff" data-do="buy-myket" data-id="' + p.id + '">پرداخت با مایکت</button>';
+      return '<div class="box plan"><div><b>اشتراک ' + esc(p.name) + '</b><small>' + p.days + ' روز · ' + fmoney(p.price) + (p.features && p.features.length ? '<br>' + esc(p.features.join('، ')) : '') + '</small></div><div style="display:grid;gap:8px;min-width:125px">' + (buttons || '<small class="note">روش پرداخت برای این پلن فعال نیست.</small>') + '</div></div>';
+    }).join('') || '<div class="empty">پلنی فعال نیست</div>';
   }).catch(function (e) { $('pn').textContent = e.message; });
 };
 function infoPage(t, h) { $('p-info').innerHTML = '<div class="box"><h3>' + t + '</h3>' + h + '</div>'; show('info'); }
@@ -741,6 +747,7 @@ document.addEventListener('click', function (e) {
   else if (d === 'logout') logout();
   else if (d === 'payhist') api('GET', '/api/payments').then(function (j) { $('ph').innerHTML = '<div class="box" style="margin-top:12px"><h3>تاریخچه خرید</h3>' + ((j.payments || []).map(function (p) { return '<div class="lsel"><span>' + esc(p.plan || '—') + ' · ' + fmoney(p.amount) + '</span><span class="pill">' + esc(p.status === 'paid' ? 'پرداخت‌شده' : p.status === 'pending' ? 'در انتظار' : 'ناموفق') + '</span></div>'; }).join('') || '<div class="empty">خریدی ثبت نشده</div>') + '</div>'; }).catch(function (x) { toast(x.message); });
   else if (d === 'buy') api('POST', '/api/pay/start', { plan_id: +id }).then(function (j) { location.href = j.url; }).catch(function (x) { toast(x.message); });
+  else if (d === 'buy-myket') api('POST', '/api/pay/myket/start', { plan_id: +id }).then(function (j) { location.href = j.url; }).catch(function (x) { toast(x.message); });
   else if (d === 'hopen') { CH.id = +id; go('chat'); }
   else if (d === 'hdel') api('DELETE', '/api/chats/' + id).then(function () { if (CH.id === +id) CH.id = null; histPage(); });
   else if (d === 'fdl') idbGet(+id).then(function (f) { if (f) dl(f.blob, f.name); });
