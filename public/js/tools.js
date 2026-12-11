@@ -208,7 +208,9 @@ function fxLoad() {
     if (!FX.usdToman || !isFinite(FX.usdToman)) throw new Error('نرخ تبدیل دلار معتبر نیست');
     return api('GET', '/api/fx/' + FX.tab);
   }).then(function (j) {
-    var rows = FX.tab === 'crypto' ? j.coins : j.rates; FX.list[FX.tab] = rows; var e = $('fxl'); if (!e || FX.d) return;
+    var rows = FX.tab === 'crypto' ? j.coins : j.rates.slice();
+    if (FX.tab === 'world') rows.unshift({ code: 'USD', name: 'دلار آمریکا', price: 1, change: null, chart: false });
+    FX.list[FX.tab] = rows; var e = $('fxl'); if (!e || FX.d) return;
     SPK = {};
     e.innerHTML = rows.map(function (c, i) {
       var id = FX.tab === 'crypto' ? c.id : c.code; SPK[id] = c.spark;
@@ -235,6 +237,10 @@ function fxStats() {
 }
 function fxChart() {
   var d = FX.d; if (!d) return;
+  if (d.kind === 'world' && d.id === 'USD') {
+    var cv = $('fxcv'); if (cv) drawChart(cv, [], false);
+    return;
+  }
   api('GET', '/api/fx/' + (d.kind === 'crypto' ? 'crypto/' : 'world/') + encodeURIComponent(d.id) + '?days=' + d.days).then(function (j) {
     d.pts = (j.points || []).map(function (p) { return [p[0], p[1] * FX.usdToman]; });
     var cv = $('fxcv'); if (!cv) return; var r = drawChart(cv, d.pts, false);
