@@ -15,7 +15,7 @@ function show(p){var a=document.querySelectorAll('.pg'),i;for(i=0;i<a.length;i++
 function pending(){return '<div class="note">این سرویس هنوز متصل نیست: «در انتظار اتصال سرویس». پس از اتصال Backend و ارائه‌دهنده، فعال می‌شود.</div>'}
 function cards(i){var h='<div class="grid">',k,c=CT[i];for(k=0;k<c.f.length;k++){var f=c.f[k];h+='<button class="card" data-b data-c="'+c.c+'" data-i="'+i+'" data-k="'+k+'"><span class="ic" style="background:'+c.c+'">'+ic(f[2])+'</span><b>'+f[0]+'</b><small>'+f[1]+'</small><em>در انتظار اتصال</em></button>'}return h+'</div>'}
 function tabs(sel,fn){var h='<div class="tabs">',i;for(i=0;i<CT.length;i++)h+='<button data-b data-c="'+CT[i].c+'" data-t="'+i+'" '+(i===sel?'class="on" style="background:'+CT[i].c+'"':'')+'>'+CT[i].n+'</button>';return h+'</div>'}
-function home(){$('p-home').innerHTML='<div class="hero"><h2>سلام، به کوکو خوش آمدید</h2><span class="chip">وضعیت اشتراک: نامشخص (ورود لازم است)</span></div>'+tabs(cur)+cards(cur)}
+function home(){$('p-home').innerHTML='<div class="hero"><h2>سلام، به کوکو خوش آمدید</h2><span class="chip">تمام امکانات رایگان</span></div>'+tabs(cur)+cards(cur)}
 function svc(){var h='',i;for(i=0;i<CT.length;i++)h+='<h3>'+CT[i].n+'</h3>'+cards(i);$('p-svc').innerHTML=h}
 function opts(a,s){var h='<div class="row">',i;for(i=0;i<a.length;i++)h+='<button class="opt'+(i===s?' on':'')+'" data-b data-c="#6c5cff" data-o>'+a[i]+'</button>';return h+'</div>'}
 function mdl(k){return '<select><option>هیچ مدلی از API دریافت نشده</option></select>'}
@@ -28,16 +28,12 @@ function feat(i,k){var f=CT[i].f[k],kind=f[3]||'gen',h='<div class="box"><div st
  if(kind==='image'||kind==='video'){h+='<div class="res">'+(kind==='video'?'پخش‌کننده ویدئو پس از تولید':'نتیجه اینجا نمایش داده می‌شود')+'</div><div class="pair"><button class="btn g" disabled>ذخیره</button><button class="btn g" disabled>دانلود</button><button class="btn g" disabled>تولید مجدد</button></div>'}
  else h+='<div class="res">نتیجه اینجا نمایش داده می‌شود</div>';
  $('p-feat').innerHTML=h;show('feat')}
-function acc(){$('p-acc').innerHTML='<div class="box"><h3>ورود به حساب</h3><p style="color:var(--mu);font-size:12.5px;line-height:22px;margin-bottom:12px">ورود فقط با Google و اعتبارسنجی سمت سرور انجام می‌شود. تا زمانی که Backend متصل نشود، ورود فعال نیست.</p><button class="btn" data-b data-c="#4c8dff" data-act="login">ورود با Google</button></div><div class="box"><h3>پروفایل</h3><p style="color:var(--mu);font-size:12.5px;line-height:28px">ایمیل · نام · تاریخ تولد · نوع اشتراک · تاریخ انقضا<br>پس از ورود نمایش داده می‌شوند.</p></div><button class="btn g" data-b data-c="#6c5cff" data-act="plans" style="margin-bottom:10px">خرید / تمدید اشتراک</button><button class="btn g" data-b data-c="#6c5cff" data-act="set">تنظیمات (حالت تاریک/روشن)</button>'}
-function plans(){var h='<div class="note" id="pn">در حال دریافت قیمت‌ها از Backend...</div><div id="pl"></div>',N=['هفتگی','یک‌ماهه','سه‌ماهه','شش‌ماهه'],i,s='';$('p-plans').innerHTML=h;
- function draw(a,msg){var o='',j;for(j=0;j<a.length;j++)o+='<div class="box plan"><div><b>اشتراک '+a[j].name+'</b><small>'+(a.price!==undefined?'':'')+(a[j].price===undefined?'قیمت: —':'قیمت: '+a[j].price+' تومان')+'</small></div><button class="btn" data-b data-c="#6c5cff" data-act="buy">خرید</button></div>';$('pl').innerHTML=o;$('pn').textContent=msg}
- var d=[];for(i=0;i<4;i++)d.push({name:N[i]});
- try{var x=new XMLHttpRequest();x.open('GET','/api/plans');x.timeout=6000;x.onload=function(){try{var r=JSON.parse(x.responseText);draw(r.plans||d,'قیمت‌ها از سرور دریافت شد.')}catch(e){draw(d,'Backend پاسخ معتبر نداد؛ قیمت‌ها از پنل توسعه‌دهنده تعیین می‌شوند.')}};x.onerror=x.ontimeout=function(){draw(d,'Backend هنوز متصل نیست؛ قیمت‌ها داخل HTML ثابت نشده‌اند و از پنل توسعه‌دهنده می‌آیند.')};x.send()}catch(e){draw(d,'Backend هنوز متصل نیست.')}}
+function acc(){$('p-acc').innerHTML='<div class="box"><h3>ورود به حساب</h3><p style="color:var(--mu);font-size:12.5px;line-height:22px;margin-bottom:12px">ورود فقط با Google و اعتبارسنجی سمت سرور انجام می‌شود. تا زمانی که Backend متصل نشود، ورود فعال نیست.</p><button class="btn" data-b data-c="#4c8dff" data-act="login">ورود با Google</button></div><div class="box"><h3>پروفایل</h3><p style="color:var(--mu);font-size:12.5px;line-height:28px">ایمیل · نام · تاریخ تولد · نوع دسترسی رایگان<br>پس از ورود نمایش داده می‌شوند.</p></div><div class="note">تمام امکانات کوکو برای همه کاربران رایگان است.</div><button class="btn g" data-b data-c="#6c5cff" data-act="set">تنظیمات (حالت تاریک/روشن)</button>'}
 function info(t,b,x){$('p-info').innerHTML='<div class="box"><h3>'+t+'</h3><p style="color:var(--mu);line-height:26px;font-size:13px">'+b+'</p></div>'+(x||'');show('info')}
-var MENU=[['home','صفحه اصلی','home'],['svc','تمام ابزارهای هوش مصنوعی','grid'],['models','مدل‌های هوش مصنوعی','cpu'],['hist','تاریخچه فعالیت‌ها','clock'],['files','فایل‌های من','folder'],['plans','اشتراک‌ها و تعرفه‌ها','card'],['guide','راهنمای استفاده','help'],['set','تنظیمات','set'],['sup','پشتیبانی','chat'],['out','خروج از حساب','out']];
+var MENU=[['home','صفحه اصلی','home'],['svc','تمام ابزارهای هوش مصنوعی','grid'],['models','مدل‌های هوش مصنوعی','cpu'],['hist','تاریخچه فعالیت‌ها','clock'],['files','فایل‌های من','folder'],['guide','راهنمای استفاده','help'],['set','تنظیمات','set'],['sup','پشتیبانی','chat'],['out','خروج از حساب','out']];
 function drawer(){var h='<div class="hd">کوکو</div>',i;for(i=0;i<MENU.length;i++)h+='<button class="mi" data-b data-c="#6c5cff" data-m="'+MENU[i][0]+'">'+ic(MENU[i][2])+MENU[i][1]+'</button>';$('dr').innerHTML=h}
 function go(m){document.body.className=document.body.className.replace(' open','');
- if(m==='home'){home();show('home')}else if(m==='svc'){svc();show('svc')}else if(m==='chat'){chat();show('chat')}else if(m==='acc'){acc();show('acc')}else if(m==='plans'){plans();show('plans')}
+ if(m==='home'){home();show('home')}else if(m==='svc'){svc();show('svc')}else if(m==='chat'){chat();show('chat')}else if(m==='acc'){acc();show('acc')}
  else if(m==='models')info('مدل‌های هوش مصنوعی','فهرست مدل‌ها باید از API واقعی هر ارائه‌دهنده دریافت شود. هنوز هیچ ارائه‌دهنده‌ای متصل نشده است.');
  else if(m==='hist')info('تاریخچه فعالیت‌ها','پس از ورود و اتصال Backend، سوابق متنی شما اینجا نمایش داده می‌شود.');
  else if(m==='files')info('فایل‌های من','تصاویر و ویدئوهای تولیدشده فقط روی دستگاه شما (IndexedDB) نگه‌داری می‌شوند، نه روی سرور. فعلاً فایلی ذخیره نشده است.');
@@ -58,7 +54,7 @@ document.addEventListener('click',function(e){var t=e.target,b=t.closest?t.close
  else if(b.id==='mn'){document.body.className+=' open'}
  else if(b.id==='bell'){if(typeof ntfPage==='function')ntfPage();else toast('اعلانی وجود ندارد')}
  else if(a==='theme'){document.body.className=document.body.className.indexOf('dark')>-1?document.body.className.replace('dark','').replace(/\s+/g,' '):document.body.className+' dark';try{localStorage.setItem('nx',document.body.className.indexOf('dark')>-1?'d':'l')}catch(x){}}
- else if(a==='plans'){go('plans')}else if(a==='set'){go('set')}
+ else if(a==='set'){go('set')}
 });
 $('ov').addEventListener('click',function(){document.body.className=document.body.className.replace(' open','')});
 (function(){var h='',i;for(i=0;i<NAV.length;i++)h+='<button data-b data-c="#6c5cff" data-p="'+NAV[i][0]+'">'+ic(NAV[i][2])+'<span class="lb">'+NAV[i][1]+'</span>'+(NAV[i][3]?'<i class="soon">بزودی</i>':'')+'</button>';$('nav').innerHTML=h;$('bell').innerHTML=ic('bell');$('mn').innerHTML=ic('menu');drawer();

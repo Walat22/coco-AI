@@ -59,15 +59,15 @@ async function resolve(modelId, kind) {
   try { key = decrypt(m.api_key_enc); } catch (e) { return { error: 'کلید ذخیره‌شده قابل خواندن نیست؛ توسعه‌دهنده باید دوباره ثبتش کند' }; }
   return { id: m.id, p: { id: m.pid, kind: m.pkind, base_url: m.base_url }, model: m.model_id, key, mkind: m.kind, imgField: m.img_field, txtField: m.txt_field, roles: m.roles };
 }
-// انتخاب خودکار: بهترین مدل رایگان تأییدشده برای کاربرد (chat / teach / code ...)
+// انتخاب خودکار: بهترین مدل فعال و تأییدشده برای کاربرد (chat / teach / code ...)
 async function pickModel(role) {
   return db.one(`SELECT m.id FROM models m JOIN providers p ON p.id=m.provider_id
-    WHERE m.enabled AND m.status='ok' AND p.enabled AND p.api_key_enc IS NOT NULL AND $1=ANY(m.roles) ORDER BY m.is_free DESC, m.is_default DESC, m.id LIMIT 1`, [role]);
+    WHERE m.enabled AND m.status='ok' AND p.enabled AND p.api_key_enc IS NOT NULL AND $1=ANY(m.roles) ORDER BY m.is_default DESC, m.id LIMIT 1`, [role]);
 }
 async function access(user) {
   if (user.is_admin) return null;
-  const lim_ = await db.setting('limits', { daily: 50, require_subscription: true });
-  if (lim_.require_subscription && !(await A.activeSub(user.id))) return { code: 402, msg: 'برای استفاده به اشتراک فعال نیاز دارید' };
+  const lim_ = await db.setting('limits', { daily: 50 });
+  // دسترسی اشتراکی حذف شده است؛ سقف روزانه و Rate Limit برای کنترل سوءاستفاده حفظ می‌شوند.
   const u = await db.one('SELECT count FROM usage WHERE user_id=$1 AND day=current_date', [user.id]);
   if (u && u.count >= lim_.daily) return { code: 429, msg: 'سقف مصرف روزانه شما تمام شده است' };
   await db.q('INSERT INTO usage(user_id,day,count) VALUES($1,current_date,1) ON CONFLICT(user_id,day) DO UPDATE SET count=usage.count+1', [user.id]);
@@ -83,8 +83,8 @@ async function maybeFail(m, e) {
 }
 
 r.get('/models', A.requireAuth, ah(async (req, res) => {
-  const m = await db.q(`SELECT m.id,m.label,m.kind,m.is_default,m.is_free,m.roles,p.name AS provider,p.key_hint,p.kind AS pkind FROM models m JOIN providers p ON p.id=m.provider_id
-    WHERE m.enabled AND m.status='ok' AND p.enabled AND p.api_key_enc IS NOT NULL ORDER BY m.is_default DESC, m.is_free DESC, p.name, m.label`);
+  const m = await db.q(`SELECT m.id,m.label,m.kind,m.is_default,m.roles,p.name AS provider,p.key_hint,p.kind AS pkind FROM models m JOIN providers p ON p.id=m.provider_id
+    WHERE m.enabled AND m.status='ok' AND p.enabled AND p.api_key_enc IS NOT NULL ORDER BY m.is_default DESC, p.name, m.label`);
   res.json({ models: m.rows });
 }));
 

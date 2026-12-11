@@ -1,4 +1,4 @@
-// تعیین خودکار «کاربرد» هر مدل و حدس رایگان بودن (قیمت در API اغلب موجود نیست؛ مدیر می‌تواند اصلاح کند)
+// تعیین خودکار کاربرد هر مدل
 exports.ALLOWED = ['chat', 'teach', 'code', 'image', 'video', 'audio', 'tts', 'stt', 'vision', 'pdf'];
 exports.autoRoles = (kind, id) => {
   const s = String(id).toLowerCase();
@@ -11,4 +11,3 @@ exports.autoRoles = (kind, id) => {
   if (/gpt-4o|gpt-4\.1|gpt-5|gemini|claude/.test(s)) r.push('pdf');
   return r;
 };
-exports.guessFree = (id) => /[:\-]free$/i.test(String(id));

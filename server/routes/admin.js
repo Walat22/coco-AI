@@ -2,7 +2,7 @@ const express = require('express');
 const db = require('../db');
 const A = require('../auth');
 const P = require('../providers');
-const { encrypt, decrypt } = require('../crypto');
+const { encrypt } = require('../crypto');
 const R = require('../roles');
 const V = require('../verify');
 const WG = require('../wallgold');
@@ -19,18 +19,15 @@ const ensureDefaults = () => db.q(`UPDATE models SET is_default=true WHERE id IN
 
 r.get('/stats', ah(async (req, res) => {
   const s = await db.one(`SELECT (SELECT count(*) FROM users) users,
-    (SELECT count(DISTINCT user_id) FROM subscriptions WHERE ends_at>now()) active_subs,
     (SELECT count(*) FROM chats) chats,
-    (SELECT coalesce(sum(count),0) FROM usage WHERE day=current_date) usage_today,
-    (SELECT coalesce(sum(amount),0) FROM payments WHERE status='paid') revenue`);
+    (SELECT coalesce(sum(count),0) FROM usage WHERE day=current_date) usage_today`);
   res.json(s);
 }));
 
 // ---- کاربران ----
 r.get('/users', ah(async (req, res) => {
   const q = '%' + String(req.query.q || '').replace(/[%_]/g, '') + '%';
-  const u = await db.q(`SELECT u.id,u.email,u.name,u.birth_date,u.username,u.status,u.created_at,
-    (SELECT max(ends_at) FROM subscriptions s WHERE s.user_id=u.id) AS sub_end
+  const u = await db.q(`SELECT u.id,u.email,u.name,u.birth_date,u.username,u.status,u.created_at
     FROM users u WHERE u.email ILIKE $1 OR u.name ILIKE $1 OR u.username ILIKE $1 ORDER BY u.id DESC LIMIT 200`, [q]);
   res.json({ users: u.rows });
 }));
@@ -49,57 +46,12 @@ r.put('/users/:id/status', ah(async (req, res) => {
   await log(req, 'user.status', { user: u.email, status: st });
   res.json({ ok: true });
 }));
-r.post('/users/:id/plan', ah(async (req, res) => {
-  const u = await targetUser(req, res); if (!u) return;
-  const pid = int(req.body && req.body.plan_id);
-  if (!pid) return res.status(400).json({ error: 'پلن نامعتبر' });
-  const g = await A.grantPlan(u.id, pid);
-  await log(req, 'user.grant_plan', { user: u.email, plan_id: pid });
-  res.json({ ok: true, ends_at: g.end });
-}));
 r.delete('/users/:id', ah(async (req, res) => {
   const u = await targetUser(req, res); if (!u) return;
   if (u.email === A.adminEmail()) return res.status(400).json({ error: 'حساب توسعه‌دهنده قابل حذف نیست' });
-  await db.q('DELETE FROM users WHERE id=$1', [u.id]); // چت‌ها، اشتراک‌ها و پرداخت‌های کاربر هم حذف می‌شوند
+  await db.q('DELETE FROM users WHERE id=$1', [u.id]); // داده‌های وابسته با FKهای موجود حذف می‌شوند
   await log(req, 'user.delete', { user: u.email });
   res.json({ ok: true });
-}));
-
-// ---- پلن‌ها و خرید ----
-function planBody(b) {
-  const name = str(b.name, 1, 40), code = str(b.code, 2, 30);
-  const days = int(b.days);
-  const price = Number(b.price);
-  if (!name || !days || !Number.isFinite(price) || price < 0 || !Number.isInteger(price)) return null;
-  const features = Array.isArray(b.features) ? b.features.map((x) => String(x).slice(0, 80)).slice(0, 12) : [];
-  return { name, code, days, price, features, active: b.active !== false, sku: b.sku ? String(b.sku).slice(0, 100) : null };
-}
-r.get('/plans', ah(async (req, res) => res.json({ plans: (await db.q('SELECT * FROM plans ORDER BY sort,id')).rows })));
-r.post('/plans', ah(async (req, res) => {
-  const p = planBody(req.body || {});
-  if (!p || !p.code || !/^[a-z0-9_-]+$/.test(p.code)) return res.status(400).json({ error: 'نام، کد انگلیسی، مدت و قیمت (عدد صحیح) لازم است' });
-  try {
-    const row = await db.one('INSERT INTO plans(code,name,days,price,features,active,sku,sort) VALUES($1,$2,$3,$4,$5,$6,$7,(SELECT coalesce(max(sort),0)+1 FROM plans)) RETURNING *', [p.code, p.name, p.days, p.price, p.features, p.active, p.sku]);
-    await log(req, 'plan.create', { code: p.code });
-    res.json({ plan: row });
-  } catch (e) { if (e.code === '23505') return res.status(409).json({ error: 'این کد قبلاً وجود دارد' }); throw e; }
-}));
-r.put('/plans/:id', ah(async (req, res) => {
-  const id = int(req.params.id), p = planBody(req.body || {});
-  if (!id || !p) return res.status(400).json({ error: 'اطلاعات پلن نامعتبر است' });
-  await db.q('UPDATE plans SET name=$1,days=$2,price=$3,features=$4,active=$5,sku=$7 WHERE id=$6', [p.name, p.days, p.price, p.features, p.active, id, p.sku]);
-  await log(req, 'plan.update', { id, price: p.price });
-  res.json({ ok: true });
-}));
-r.get('/payments', ah(async (req, res) => {
-  const p = await db.q(`SELECT p.id,p.amount,p.status,p.ref_id,p.created_at,u.email,pl.name AS plan FROM payments p
-    JOIN users u ON u.id=p.user_id LEFT JOIN plans pl ON pl.id=p.plan_id ORDER BY p.id DESC LIMIT 200`);
-  res.json({ payments: p.rows });
-}));
-r.get('/subscriptions', ah(async (req, res) => {
-  const p = await db.q(`SELECT s.id,s.starts_at,s.ends_at,u.email,pl.name AS plan FROM subscriptions s
-    JOIN users u ON u.id=s.user_id LEFT JOIN plans pl ON pl.id=s.plan_id ORDER BY s.id DESC LIMIT 200`);
-  res.json({ subscriptions: p.rows });
 }));
 
 // ---- ارائه‌دهندگان و مدل‌ها ----
@@ -160,8 +112,8 @@ r.post('/providers/:id/sync', ah(async (req, res) => { // دریافت فهرس�
   try {
     const list = await P.listModels(x.p, x.key);
     for (const m of list) {
-      await db.q(`INSERT INTO models(provider_id,model_id,label,kind,roles,is_free,enabled,status) VALUES($1,$2,$2,$3,$4,$5,false,'unverified')
-        ON CONFLICT(provider_id,model_id) DO UPDATE SET roles=CASE WHEN models.roles='{}' THEN EXCLUDED.roles ELSE models.roles END`, [x.p.id, m.id, m.kind, R.autoRoles(m.kind, m.id), R.guessFree(m.id)]);
+      await db.q(`INSERT INTO models(provider_id,model_id,label,kind,roles,enabled,status) VALUES($1,$2,$2,$3,$4,false,'unverified')
+        ON CONFLICT(provider_id,model_id) DO UPDATE SET roles=CASE WHEN models.roles='{}' THEN EXCLUDED.roles ELSE models.roles END`, [x.p.id, m.id, m.kind, R.autoRoles(m.kind, m.id)]);
     }
     if (x.p.kind !== 'replicate') V.startVerify(x.p, x.key, false, false); // اعتبارسنجی واقعی؛ فقط مدل‌های سالم فعال می‌شوند
     await log(req, 'provider.sync', { id: x.p.id, count: list.length });
@@ -175,7 +127,6 @@ r.post('/providers/:id/verify', ah(async (req, res) => {
   res.json({ ok: true, job });
 }));
 r.get('/providers/:id/verify-status', ah(async (req, res) => res.json({ job: V.JOBS[req.params.id] || { running: false } })));
-r.post('/models/auto-tier', ah(async (req, res) => { const o = await V.autoTier(false); await log(req, 'models.auto_tier', o); res.json({ ok: true, free: o.free }); }));
 r.post('/models/:id/test', ah(async (req, res) => {
   const id = int(req.params.id);
   const m = id && await db.one('SELECT m.id,m.model_id,m.kind,m.roles,p.id AS pid,p.kind AS pkind,p.base_url,p.api_key_enc FROM models m JOIN providers p ON p.id=m.provider_id WHERE m.id=$1', [id]);
@@ -194,7 +145,7 @@ r.post('/models/:id/test', ah(async (req, res) => {
 }));
 r.post('/providers/replicate/recommended', ah(async (req, res) => { // مدل‌های پیشنهادی Replicate (تأییدنشده؛ ابتدا آزمایش یا فعال‌سازی کنید)
   const L = [['black-forest-labs/flux-schnell', 'image', null], ['jaaari/kokoro-82m', 'audio', 'text'], ['meta/musicgen', 'audio', null], ['minimax/video-01', 'video', null], ['bytedance/seedance-1-lite', 'video', null], ['wan-video/wan-2.2-t2v-fast', 'video', null]];
-  for (const m of L) await db.q("INSERT INTO models(provider_id,model_id,label,kind,roles,is_free,enabled,status,txt_field) VALUES('replicate',$1,$1,$2,$3,false,false,'unverified',$4) ON CONFLICT DO NOTHING", [m[0], m[1], R.autoRoles(m[1], m[0]), m[2]]);
+  for (const m of L) await db.q("INSERT INTO models(provider_id,model_id,label,kind,roles,enabled,status,txt_field) VALUES('replicate',$1,$1,$2,$3,false,'unverified',$4) ON CONFLICT DO NOTHING", [m[0], m[1], R.autoRoles(m[1], m[0]), m[2]]);
   await log(req, 'replicate.recommended', {});
   res.json({ ok: true, count: L.length });
 }));
@@ -205,7 +156,7 @@ r.post('/models', ah(async (req, res) => {
   const b = req.body || {};
   const mid = str(b.model_id, 2, 120), label = str(b.label, 1, 80) || mid;
   if (!mid || KINDS.indexOf(b.kind) < 0 || !(await db.one('SELECT 1 FROM providers WHERE id=$1', [b.provider_id]))) return res.status(400).json({ error: 'اطلاعات مدل نامعتبر است' });
-  await db.q('INSERT INTO models(provider_id,model_id,label,kind,roles,is_free,enabled,status) VALUES($1,$2,$3,$4,$5,$6,true,\'ok\') ON CONFLICT DO NOTHING', [b.provider_id, mid, label, b.kind, R.autoRoles(b.kind, mid), R.guessFree(mid)]);
+  await db.q('INSERT INTO models(provider_id,model_id,label,kind,roles,enabled,status) VALUES($1,$2,$3,$4,$5,true,\'ok\') ON CONFLICT DO NOTHING', [b.provider_id, mid, label, b.kind, R.autoRoles(b.kind, mid)]);
   await ensureDefaults();
   await log(req, 'model.create', { provider: b.provider_id, model: mid });
   res.json({ ok: true });
@@ -221,7 +172,6 @@ r.put('/models/:id', ah(async (req, res) => {
   if (typeof b.img_field === 'string') await db.q('UPDATE models SET img_field=$1 WHERE id=$2', [/^[a-z_]{1,40}$/.test(b.img_field) ? b.img_field : null, id]);
   if (typeof b.txt_field === 'string') await db.q('UPDATE models SET txt_field=$1 WHERE id=$2', [/^[a-z_]{1,40}$/.test(b.txt_field) ? b.txt_field : null, id]);
   if (b.status === 'ok' || b.status === 'unverified') await db.q('UPDATE models SET status=$1 WHERE id=$2', [b.status, id]);
-  if (typeof b.is_free === 'boolean') await db.q('UPDATE models SET is_free=$1 WHERE id=$2', [b.is_free, id]);
   if (b.is_default === true) {
     const k = (await db.one('SELECT kind FROM models WHERE id=$1', [id])).kind;
     await db.q('UPDATE models SET is_default=(id=$1) WHERE kind=$2', [id, k]);
@@ -249,7 +199,7 @@ r.put('/settings', ah(async (req, res) => {
   if (b.limits) {
     const d = int(b.limits.daily);
     if (!d) return res.status(400).json({ error: 'سقف روزانه باید عدد مثبت باشد' });
-    await db.q("INSERT INTO settings(key,value) VALUES('limits',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [{ daily: d, require_subscription: b.limits.require_subscription !== false }]);
+    await db.q("INSERT INTO settings(key,value) VALUES('limits',$1) ON CONFLICT(key) DO UPDATE SET value=$1", [{ daily: d }]);
   }
   await log(req, 'settings.update', {});
   res.json({ ok: true });
@@ -278,27 +228,6 @@ r.delete('/resources/:id', ah(async (req, res) => {
   const id = int(req.params.id);
   if (id) await db.q('DELETE FROM resources WHERE id=$1', [id]);
   await log(req, 'resource.delete', { id });
-  res.json({ ok: true });
-}));
-// ---- درگاه‌های پرداخت (کلیدها رمزنگاری‌شده؛ هرگز به مرورگر برنمی‌گردند) ----
-async function gwCfg(id) { const g = await db.one('SELECT enabled,config_enc FROM gateways WHERE id=$1', [id]); let c = {}; try { if (g && g.config_enc) c = JSON.parse(decrypt(g.config_enc)); } catch (e) {} return { g, c }; }
-r.get('/gateways', ah(async (req, res) => {
-  const rows = (await db.q('SELECT id,name,enabled FROM gateways ORDER BY id')).rows, out = [];
-  for (const x of rows) { const { c } = await gwCfg(x.id); out.push({ id: x.id, name: x.name, enabled: x.enabled, package: c.package || '', rsa_public: c.rsa_public || '', has_secret: !!(c.merchant_id || c.token) }); }
-  res.json({ gateways: out });
-}));
-r.put('/gateways/:id', ah(async (req, res) => {
-  const { g, c } = await gwCfg(req.params.id);
-  if (!g) return res.status(404).json({ error: 'درگاه یافت نشد' });
-  const b = req.body || {};
-  if (g.id === 'zarinpal' && typeof b.merchant_id === 'string' && b.merchant_id.trim()) c.merchant_id = b.merchant_id.trim().slice(0, 60);
-  if (g.id === 'myket') {
-    if (typeof b.package === 'string' && /^[A-Za-z0-9_.]{3,100}$/.test(b.package.trim())) c.package = b.package.trim();
-    if (typeof b.token === 'string' && b.token.trim()) c.token = b.token.trim().slice(0, 200);
-    if (typeof b.rsa_public === 'string' && /^[A-Za-z0-9+/=]{100,800}$/.test(b.rsa_public.trim())) c.rsa_public = b.rsa_public.trim();
-  }
-  await db.q('UPDATE gateways SET config_enc=$1,enabled=$2 WHERE id=$3', [encrypt(JSON.stringify(c)), typeof b.enabled === 'boolean' ? b.enabled : g.enabled, g.id]);
-  await log(req, 'gateway.update', { id: g.id });
   res.json({ ok: true });
 }));
 // ---- جستجوی اینترنت/ویدیو برای هوش مصنوعی ----

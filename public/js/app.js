@@ -1,5 +1,5 @@
 /* کوکو - منطق اپلیکیشن (اتصال به Backend). ES5 برای سازگاری بیشتر. */
-var ME = null, SUB = null, CFG = {}, MODELS = [], CH = { id: null, busy: false, editFrom: null }, LAST = null;
+var ME = null, CFG = {}, MODELS = [], CH = { id: null, busy: false, editFrom: null }, LAST = null;
 I.sun = 'M12 8a4 4 0 100 8 4 4 0 000-8zM12 2v2M12 20v2M2 12h2M20 12h2M5 5l1.5 1.5M17.5 17.5L19 19M5 19l1.5-1.5M17.5 6.5L19 5';
 I.moon = 'M20 14A8 8 0 0110 4a8 8 0 1010 10z';
 I.chev = 'M6 9l6 6 6-6';
@@ -21,7 +21,7 @@ function api(m, u, b) {
 function fdate(d) { if (!d) return '—'; try { return new Date(d).toLocaleDateString('fa-IR'); } catch (e) { return String(d).slice(0, 10); } }
 function fmoney(n) { try { return Number(n).toLocaleString('fa-IR') + ' تومان'; } catch (e) { return n + ' تومان'; } }
 function modelsOf(k) { return MODELS.filter(function (m) { return m.kind === k; }); }
-function badge(m) { return m.is_free ? '<span class="bd fr">رایگان</span>' : '<span class="bd pro">PRO</span>'; }
+function badge(m) { return '<span class="bd fr">رایگان</span>'; }
 function roleFor(t) { if (/برنامه|کد/.test(t)) return 'code'; if (/آموزش|ریاضی/.test(t)) return 'teach'; return 'chat'; }
 function mById(id) { var i; for (i = 0; i < MODELS.length; i++) if (MODELS[i].id === +id) return MODELS[i]; return null; }
 function edsOf(id) { var i; for (i = 0; i < EDS.length; i++) if (EDS[i].id === id) return EDS[i]; return { name: '', grades: [] }; }
@@ -35,7 +35,7 @@ function mp(kind, id, role, strict) {
   if (!cur || cur.kind !== kind || a.indexOf(cur) < 0) {
     var c = role ? a.filter(function (m) { return (m.roles || []).indexOf(role) > -1; }) : a;
     if (!c.length) c = a;
-    cur = c.filter(function (m) { return m.is_default && m.is_free; })[0] || c.filter(function (m) { return m.is_free; })[0] || c.filter(function (m) { return m.is_default; })[0] || c[0]; PICK[id] = cur.id;
+    cur = c.filter(function (m) { return m.is_default; })[0] || c[0]; PICK[id] = cur.id;
   }
   return '<button class="mp" id="' + id + '" data-b data-c="#6c5cff" data-do="mpopen" data-kind="' + kind + '"><span class="mpn">' + esc(cur.label) + '</span>' + badge(cur) + ic('chev') + '</button>';
 }
@@ -78,7 +78,7 @@ function loadModels(cb) { // فهرست مدل‌ها را هر بار از سر
 }
 function refresh() {
   return api('GET', '/api/auth/me').then(function (j) {
-    ME = j.user; SUB = j.subscription || null;
+    ME = j.user;
     if (!ME) { MODELS = []; return; }
     return api('GET', '/api/models').then(function (m) { MODELS = m.models || []; }, function () { MODELS = []; })
       .then(function () { return api('GET', '/api/edu/sections'); }).then(function (e) { EDS = e.sections || []; }, function () { EDS = []; });
@@ -106,7 +106,7 @@ function emailAuth(kind) {
   if (!e || !p) { toast('ایمیل و رمز عبور را وارد کنید'); return; }
   api('POST', '/api/auth/' + kind, { email: e, password: p }).then(afterLogin).catch(function (x) { toast(x.message); });
 }
-function logout() { api('POST', '/api/auth/logout', {}).then(function () { ME = null; SUB = null; MODELS = []; drawer(); go('acc'); }); }
+function logout() { api('POST', '/api/auth/logout', {}).then(function () { ME = null; MODELS = []; drawer(); go('acc'); }); }
 
 /* ---------- کارت‌ها و وضعیت واقعی قابلیت‌ها ---------- */
 var TP = { 'پرسش و پاسخ تخصصی': 'به‌عنوان متخصص، به سؤال زیر دقیق و مستند پاسخ بده:', 'تولید مقاله': 'یک مقاله کامل و ساختاریافته فارسی درباره موضوع زیر بنویس:', 'تولید داستان': 'یک داستان خلاقانه فارسی با موضوع زیر بنویس:', 'تولید شعر': 'یک شعر فارسی با موضوع زیر بسرای:', 'متن تبلیغاتی': 'یک متن تبلیغاتی جذاب فارسی برای زیر بنویس:', 'ترجمه متون': 'متن زیر را ترجمه کن (فارسی به انگلیسی، و غیر آن به فارسی):', 'خلاصه‌سازی': 'متن زیر را مختصر و دقیق خلاصه کن:', 'بازنویسی': 'متن زیر را روان‌تر بازنویسی کن بدون تغییر معنی:', 'اصلاح گرامر': 'غلط‌های نگارشی و گرامری متن زیر را اصلاح کن و تغییرات را توضیح بده:', 'برنامه‌نویسی': 'کد درخواستی زیر را بنویس و کوتاه توضیح بده:', 'رفع خطای کد': 'خطای کد زیر را پیدا کن، علت را بگو و نسخه اصلاح‌شده بده:', 'تحلیل فایل متنی': 'متن/فایل زیر را تحلیل کن و نکات مهم را استخراج کن:', 'دستیار تحقیقاتی': 'درباره موضوع زیر یک گزارش پژوهشی منظم بنویس (بدون ادعای دسترسی به اینترنت):', 'تحلیل داده': 'داده‌های زیر را تحلیل کن و الگوها و نتیجه‌گیری را بنویس:', 'تولید جدول': 'اطلاعات زیر را در قالب جدول مرتب ارائه کن:', 'دستیار آموزشی': 'موضوع زیر را گام‌به‌گام و ساده آموزش بده:', 'حل مسئله ریاضی': 'مسئله زیر را گام‌به‌گام حل کن:', 'دستیار برنامه‌نویسی': 'به‌عنوان همکار برنامه‌نویس به درخواست زیر کمک کن:', 'تحلیل اسناد': 'سند زیر را بررسی کن و نکات کلیدی و ریسک‌ها را فهرست کن:', 'دستیار شخصی': 'به‌عنوان دستیار شخصی به درخواست زیر کمک کن:' };
@@ -137,7 +137,7 @@ cards = function (i) {
   return h + '</div>';
 };
 home = function () {
-  var chip = !ME ? 'برای شروع وارد شوید' : (SUB ? 'اشتراک ' + esc(SUB.plan_name || '') + ' تا ' + fdate(SUB.ends_at) : (ME.is_admin ? 'حساب توسعه‌دهنده' : 'اشتراک فعال ندارید'));
+  var chip = !ME ? 'برای شروع وارد شوید' : (ME.is_admin ? 'حساب مدیر' : 'دسترسی رایگان');
   var nm = ME && ME.name ? '، ' + esc(ME.name) : '';
   $('p-home').innerHTML = '<div class="hero"><h2>سلام' + nm + '، به ' + esc((CFG.app && CFG.app.name) || 'کوکو') + ' خوش آمدید</h2><span class="chip">' + chip + '</span></div>' +
     seasonBanner() + (CFG.app && CFG.app.notice ? '<div class="note">' + esc(CFG.app.notice) + '</div>' : '') + ((ME && pushOk() && Notification.permission === 'default') ? '<button class="sm" style="margin-bottom:10px" data-b data-c="#4c8dff" data-do="pushon">فعال‌سازی اعلان‌ها</button>' : '') + tabs(cur) + cards(cur);
@@ -366,7 +366,7 @@ function srStart() { // تشخیص گفتار رایگان خود دستگاه
   r.start(); SRI = r; $('srb').textContent = 'توقف تشخیص';
 }
 
-/* ---------- حساب کاربری، اشتراک، فایل‌ها ---------- */
+/* ---------- حساب کاربری و فایل‌ها ---------- */
 acc = function () {
   var el = $('p-acc');
   if (!ME) {
@@ -376,22 +376,9 @@ acc = function () {
   if (!ME.profile_done) {
     el.innerHTML = '<div class="box"><h3>تکمیل پروفایل</h3><input id="pn" placeholder="نام" value="' + esc(ME.name || '') + '"><input id="pu" placeholder="شناسه کاربری (انگلیسی)" dir="ltr"><label style="font-size:12px;color:var(--mu)">تاریخ تولد (اختیاری)</label><input id="pb" type="date"><button class="btn" data-b data-c="#6c5cff" data-do="saveprofile">ذخیره</button></div>'; return;
   }
-  el.innerHTML = '<div class="box"><h3>پروفایل</h3><table class="tbl"><tr><td>ایمیل</td><td dir="ltr">' + esc(ME.email) + '</td></tr><tr><td>نام</td><td>' + esc(ME.name) + '</td></tr><tr><td>شناسه کاربری</td><td dir="ltr">' + esc(ME.username) + '</td></tr><tr><td>تاریخ تولد</td><td>' + fdate(ME.birth_date) + '</td></tr><tr><td>تاریخ عضویت</td><td>' + fdate(ME.created_at) + '</td></tr><tr><td>اشتراک فعلی</td><td>' + (SUB ? esc(SUB.plan_name || '—') : (ME.is_admin ? 'توسعه‌دهنده' : 'ندارد')) + '</td></tr><tr><td>تاریخ شروع</td><td>' + (SUB ? fdate(SUB.starts_at) : '—') + '</td></tr><tr><td>تاریخ انقضا</td><td>' + (SUB ? fdate(SUB.ends_at) : '—') + '</td></tr></table></div>' +
-    '<button class="btn" style="margin-bottom:10px" data-b data-c="#6c5cff" data-act="plans">خرید / تمدید اشتراک</button><button class="btn g" style="margin-bottom:10px" data-b data-c="#4c8dff" data-do="payhist">تاریخچه خرید</button><button class="btn g" style="margin-bottom:10px" data-b data-c="#6c5cff" data-act="set">تنظیمات</button><button class="btn g" data-b data-c="#ff5c8a" data-do="logout">خروج</button><div id="ph"></div>';
-};
-plans = function () {
-  $('p-plans').innerHTML = '<div class="note" id="pn">در حال دریافت قیمت‌ها از سرور...</div><div id="pl"></div>';
-  Promise.all([api('GET', '/api/plans'), api('GET', '/api/pay/options')]).then(function (all) {
-    var j = all[0], opt = all[1];
-    $('pn').textContent = SUB ? 'اشتراک شما تا ' + fdate(SUB.ends_at) + ' فعال است؛ خرید جدید به انتهای آن اضافه می‌شود.' : 'یکی از پلن‌ها و روش پرداخت را انتخاب کنید.';
-    $('pl').innerHTML = (j.plans || []).map(function (p) {
-      var buttons = '';
-      if (opt.zarinpal) buttons += '<button class="btn" data-b data-c="#6c5cff" data-do="buy" data-id="' + p.id + '">پرداخت با زرین‌پال</button>';
-      if (opt.myket && p.sku) buttons += '<button class="btn g" data-b data-c="#4c8dff" data-do="buy-myket" data-id="' + p.id + '">پرداخت با مایکت</button>';
-      return '<div class="box plan"><div><b>اشتراک ' + esc(p.name) + '</b><small>' + p.days + ' روز · ' + fmoney(p.price) + (p.features && p.features.length ? '<br>' + esc(p.features.join('، ')) : '') + '</small></div><div style="display:grid;gap:8px;min-width:125px">' + (buttons || '<small class="note">روش پرداخت برای این پلن فعال نیست.</small>') + '</div></div>';
-    }).join('') || '<div class="empty">پلنی فعال نیست</div>';
-  }).catch(function (e) { $('pn').textContent = e.message; });
-};
+  el.innerHTML = '<div class="box"><h3>پروفایل</h3><table class="tbl"><tr><td>ایمیل</td><td dir="ltr">' + esc(ME.email) + '</td></tr><tr><td>نام</td><td>' + esc(ME.name) + '</td></tr><tr><td>شناسه کاربری</td><td dir="ltr">' + esc(ME.username) + '</td></tr><tr><td>تاریخ تولد</td><td>' + fdate(ME.birth_date) + '</td></tr><tr><td>تاریخ عضویت</td><td>' + fdate(ME.created_at) + '</td></tr><tr><td>نوع دسترسی</td><td>' + (ME.is_admin ? 'مدیر' : 'رایگان') + '</td></tr></table></div>' +
+    '<div class="note" style="margin-bottom:10px">تمام امکانات کوکو برای همه کاربران رایگان است.</div><button class="btn g" style="margin-bottom:10px" data-b data-c="#6c5cff" data-act="set">تنظیمات</button><button class="btn g" data-b data-c="#ff5c8a" data-do="logout">خروج</button>';
+ };
 function infoPage(t, h) { $('p-info').innerHTML = '<div class="box"><h3>' + t + '</h3>' + h + '</div>'; show('info'); }
 function modelsPage() {
   var ks = { text: 'متنی', image: 'تصویری', video: 'ویدئویی', audio: 'صوتی' }, h = '';
@@ -745,9 +732,6 @@ document.addEventListener('click', function (e) {
   else if (d === 'rdl' && LAST) dl(LAST.blob, LAST.name);
   else if (d === 'saveprofile') api('PUT', '/api/profile', { name: $('pn').value, username: $('pu').value, birth_date: $('pb').value || null }).then(refresh).then(function () { acc(); home(); toast('پروفایل ذخیره شد'); }).catch(function (x) { toast(x.message); });
   else if (d === 'logout') logout();
-  else if (d === 'payhist') api('GET', '/api/payments').then(function (j) { $('ph').innerHTML = '<div class="box" style="margin-top:12px"><h3>تاریخچه خرید</h3>' + ((j.payments || []).map(function (p) { return '<div class="lsel"><span>' + esc(p.plan || '—') + ' · ' + fmoney(p.amount) + '</span><span class="pill">' + esc(p.status === 'paid' ? 'پرداخت‌شده' : p.status === 'pending' ? 'در انتظار' : 'ناموفق') + '</span></div>'; }).join('') || '<div class="empty">خریدی ثبت نشده</div>') + '</div>'; }).catch(function (x) { toast(x.message); });
-  else if (d === 'buy') api('POST', '/api/pay/start', { plan_id: +id }).then(function (j) { location.href = j.url; }).catch(function (x) { toast(x.message); });
-  else if (d === 'buy-myket') api('POST', '/api/pay/myket/start', { plan_id: +id }).then(function (j) { location.href = j.url; }).catch(function (x) { toast(x.message); });
   else if (d === 'hopen') { CH.id = +id; go('chat'); }
   else if (d === 'hdel') api('DELETE', '/api/chats/' + id).then(function () { if (CH.id === +id) CH.id = null; histPage(); });
   else if (d === 'fdl') idbGet(+id).then(function (f) { if (f) dl(f.blob, f.name); });
@@ -826,8 +810,6 @@ new MutationObserver(applyTheme).observe(document.body, { attributes: true, attr
     applySeason(); drawer(); home(); svc();
     pollNtf(); setInterval(function () { if (!document.hidden) pollNtf(); }, 90000);
     if (ME && pushOk() && Notification.permission === 'granted') pushSub(false);
-    var pay = /[?&]pay=(\w+)/.exec(location.search);
-    if (pay) { toast(pay[1] === 'ok' ? 'پرداخت با موفقیت انجام شد' : 'پرداخت ناموفق بود'); try { history.replaceState(null, '', '/'); } catch (e) { } }
     go(!ME ? 'acc' : (!ME.profile_done ? 'acc' : 'home'));
   });
 })();

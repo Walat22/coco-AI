@@ -108,7 +108,7 @@ textarea{min-height:90px;resize:none}
 .mp .mpn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:right}
 .mp svg{width:16px;height:16px;margin-right:4px;flex:none}
 .bd{display:inline-block;font-size:10px;font-weight:700;border-radius:7px;padding:1px 6px;margin:0 6px;flex:none;line-height:16px}
-.bd.pro{background:#ffc83d;color:#5a4000;font-family:Arial,sans-serif;letter-spacing:.5px}
+
 .bd.fr{background:#1a9d5a22;color:#1a9d5a}
 .bt{display:flex;align-items:center}
 .bt>b{flex:1}

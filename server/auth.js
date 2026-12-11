@@ -61,26 +61,10 @@ async function loadUser(req, res, next) {
 const requireAuth = (req, res, next) => (req.user ? next() : res.status(401).json({ error: 'ابتدا وارد حساب شوید' }));
 const requireAdmin = (req, res, next) => (req.user && req.user.is_admin ? next() : res.status(403).json({ error: 'دسترسی غیرمجاز' }));
 function originCheck(req, res, next) {
-  // مایکت callback را با POST مرورگر می‌فرستد؛ اعتبار آن در مسیر callback با امضا و API سروربه‌سرور بررسی می‌شود.
-  if (req.originalUrl.split('?')[0] === '/api/pay/myket/callback') return next();
   if (['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return next();
   const o = req.get('origin');
   const base = (process.env.APP_URL || '').replace(/\/+$/, '');
   if (o && base && o !== base) return res.status(403).json({ error: 'Origin نامعتبر' });
   next();
 }
-async function activeSub(userId) {
-  return db.one(`SELECT s.starts_at, s.ends_at, p.name AS plan_name, p.code FROM subscriptions s
-     LEFT JOIN plans p ON p.id=s.plan_id WHERE s.user_id=$1 AND s.ends_at>now() ORDER BY s.ends_at DESC LIMIT 1`, [userId]);
-}
-async function grantPlan(userId, planId, client) {
-  const c = client || db.pool;
-  const plan = (await c.query('SELECT * FROM plans WHERE id=$1', [planId])).rows[0];
-  if (!plan) throw new Error('پلن یافت نشد');
-  const cur = (await c.query('SELECT max(ends_at) m FROM subscriptions WHERE user_id=$1 AND ends_at>now()', [userId])).rows[0].m;
-  const start = cur ? new Date(cur) : new Date();
-  const end = new Date(start.getTime() + plan.days * 864e5);
-  await c.query('INSERT INTO subscriptions(user_id,plan_id,starts_at,ends_at) VALUES($1,$2,$3,$4)', [userId, planId, start, end]);
-  return { start, end };
-}
-module.exports = { verifyGoogle, upsertGoogleUser, hashPw, checkPw, setSession, clearSession, loadUser, requireAuth, requireAdmin, originCheck, activeSub, grantPlan, adminEmail };
+module.exports = { verifyGoogle, upsertGoogleUser, hashPw, checkPw, setSession, clearSession, loadUser, requireAuth, requireAdmin, originCheck, adminEmail };

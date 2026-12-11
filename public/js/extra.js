@@ -44,7 +44,7 @@ svc = function () {
 /* ---------- خانه ---------- */
 home = function () {
   var nm = ME && ME.name ? esc(String(ME.name).split(' ')[0]) : '';
-  var chip = !ME ? 'برای شروع وارد شوید' : (SUB ? 'اشتراک ' + esc(SUB.plan_name || '') + ' تا ' + fdate(SUB.ends_at) : (ME.is_admin ? 'حساب توسعه‌دهنده' : 'اشتراک فعال ندارید'));
+  var chip = !ME ? 'برای شروع وارد شوید' : (ME.is_admin ? 'حساب مدیر' : 'تمام امکانات رایگان');
   $('p-home').innerHTML = seasonBanner() +
     '<div class="hhero"><div class="hl"><b>' + (nm ? 'سلام ' + nm + '،<br>' : '') + 'با کوکو هوشمندتر چت کن</b><small>' + chip + '</small><button class="go" data-b data-c="#8b5cf6" data-do="gochat">شروع گفتگو</button></div><div class="bot"><i></i><i></i></div></div>' +
     (CFG.app && CFG.app.notice ? '<div class="note">' + esc(CFG.app.notice) + '</div>' : '') +
@@ -120,7 +120,7 @@ function addFile(f) {
 }
 function bestModel(role) {
   var a = modelsOf('text').filter(function (m) { return (m.roles || []).indexOf(role) > -1; });
-  return a.filter(function (m) { return m.is_free; })[0] || a[0] || null;
+  return a[0] || null;
 }
 sendChat = function () {
   if (CH.busy) return;

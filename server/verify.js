@@ -1,35 +1,10 @@
-// اعتبارسنجی واقعی مدل‌ها، تعیین خودکار رایگان/PRO و راه‌اندازی خودکار هر کلید
+// اعتبارسنجی واقعی مدل‌ها و راه‌اندازی خودکار هر کلید
 const db = require('./db');
 const P = require('./providers');
-const T = require('./tier');
 const R = require('./roles');
 const { decrypt } = require('./crypto');
 const JOBS = {};
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function autoTier(fill) { // برای هر خدمت (کاربرد) ۲ مدل رایگان بر اساس امتیاز؛ بقیه PRO
-  const ms = (await db.q("SELECT id,model_id,kind,roles,is_free FROM models WHERE enabled AND status='ok'")).rows;
-  const groups = {};
-  ms.forEach((m) => (m.roles && m.roles.length ? m.roles : [m.kind]).forEach((rl) => { (groups[rl] = groups[rl] || []).push(m); }));
-  const free = new Set(fill ? ms.filter((m) => m.is_free).map((m) => m.id) : []);
-  Object.keys(groups).forEach((rl) => {
-    const g = groups[rl].slice().sort((a, b) => T.score(b.model_id) - T.score(a.model_id));
-    let n = g.filter((m) => free.has(m.id)).length;
-    for (const m of g) { if (n >= 2) break; if (!free.has(m.id)) { free.add(m.id); n++; } }
-  });
-  const ids = Array.from(free);
-  if (fill) await db.q('UPDATE models SET is_free=true WHERE id=ANY($1::int[])', [ids]);
-  else await db.q('UPDATE models SET is_free=(id=ANY($1::int[]))', [ids]);
-  for (const kind of ['text', 'image', 'video', 'audio']) {
-    const k = ms.filter((m) => m.kind === kind);
-    if (!k.length) continue;
-    if (fill && (await db.one("SELECT 1 FROM models WHERE kind=$1 AND is_default AND enabled AND status='ok'", [kind]))) continue;
-    const pool = k.filter((m) => free.has(m.id));
-    const best = (pool.length ? pool : k).slice().sort((a, b) => T.score(b.model_id) - T.score(a.model_id))[0];
-    await db.q('UPDATE models SET is_default=(id=$1) WHERE kind=$2', [best.id, kind]);
-  }
-  return { free: ids.length };
-}
 
 // هر مدل واقعاً یک درخواست کوچک می‌گیرد. سالم → فعال، بدون اعتبار → پنهان تا شارژ، خراب → پنهان
 function startVerify(p, key, withImages, retryFailed) {
@@ -68,7 +43,6 @@ function startVerify(p, key, withImages, retryFailed) {
         await Promise.all([worker(), worker(), worker(), worker()]);
       }
       await db.q("UPDATE providers SET enabled=true WHERE id=$1 AND EXISTS (SELECT 1 FROM models WHERE provider_id=$1 AND status='ok')", [p.id]);
-      await autoTier(true);
     } catch (e) { job.note = e.message; }
     job.running = false;
   })();
@@ -90,8 +64,8 @@ async function autoSetup(pid) {
   }
   try {
     for (const m of await P.listModels(p, key)) {
-      await db.q(`INSERT INTO models(provider_id,model_id,label,kind,roles,is_free,enabled,status) VALUES($1,$2,$2,$3,$4,$5,false,'unverified')
-        ON CONFLICT(provider_id,model_id) DO UPDATE SET roles=CASE WHEN models.roles='{}' THEN EXCLUDED.roles ELSE models.roles END`, [pid, m.id, m.kind, R.autoRoles(m.kind, m.id), R.guessFree(m.id)]);
+      await db.q(`INSERT INTO models(provider_id,model_id,label,kind,roles,enabled,status) VALUES($1,$2,$2,$3,$4,false,'unverified')
+        ON CONFLICT(provider_id,model_id) DO UPDATE SET roles=CASE WHEN models.roles='{}' THEN EXCLUDED.roles ELSE models.roles END`, [pid, m.id, m.kind, R.autoRoles(m.kind, m.id)]);
     }
   } catch (e) { await db.q('UPDATE providers SET last_error=$1 WHERE id=$2', [String(e.message).slice(0, 300), pid]); }
   if (p.kind !== 'replicate') startVerify(p, key, false, false);
@@ -100,4 +74,4 @@ async function autoVerifyAll() { // برای مدل‌های جدید/بدون �
   const ps = (await db.q("SELECT * FROM providers WHERE api_key_enc IS NOT NULL AND kind<>'replicate'")).rows;
   for (const p of ps) { try { startVerify(p, decrypt(p.api_key_enc), false, false); } catch (e) { /* کلید نامعتبر */ } await sleep(2000); }
 }
-module.exports = { JOBS, autoTier, startVerify, autoSetup, autoVerifyAll };
+module.exports = { JOBS, startVerify, autoSetup, autoVerifyAll };
