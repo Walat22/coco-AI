@@ -227,7 +227,7 @@ function fxOpen(id) {
   $('p-feat').innerHTML = '<button class="sm" data-b data-c="#e9a319" data-do="fxback" style="margin-bottom:10px">بازگشت</button><div class="box"><div style="display:flex;align-items:center"><div style="flex:1"><b style="font-size:16px">' + esc(it.name) + '</b><br><small style="color:var(--mu)">' + esc(FX.tab === 'crypto' ? it.symbol : it.code) + '</small></div><div><div class="big" id="fxp">' + fmtN(it.price * FX.usdToman, 0) + ' تومان</div><div id="fxc" style="direction:ltr;text-align:right">' + chgHtml(it.change, 1) + '</div></div></div>' +
     '<div class="fl" id="fxr">' + rng.map(function (r, i) { return '<button data-b data-c="#e9a319" data-do="fxrng" data-v="' + r[0] + '"' + (i === 0 ? ' class="on"' : '') + '>' + r[1] + '</button>'; }).join('') + '</div><canvas class="chart" id="fxcv"></canvas><div class="stg" id="fxs"></div>' + (FX.tab === 'world' ? '<small style="color:var(--mu)">نرخ ارزهای جهانی روزی یک‌بار به‌روز می‌شود.</small>' : '<small style="color:var(--mu)">نمودار زنده هر ۳۰ ثانیه به‌روز می‌شود.</small>') + '</div>';
   fxChart(); fxStats();
-  if (FX.tab === 'crypto') FXT = setInterval(fxTick, 30000);
+  FXT = setInterval(fxTick, 60000);
 }
 function fxStats() {
   var it = FX.d.it, h = '';
@@ -248,13 +248,39 @@ function fxChart() {
   }).catch(function () { var cv = $('fxcv'); if (cv) drawChart(cv, [], false); });
 }
 function fxTick() {
-  var d = FX.d; if (!d || d.kind !== 'crypto') return;
-  api('GET', '/api/fx/crypto').then(function (j) {
-    var it = j.coins.filter(function (c) { return c.id === d.id; })[0]; if (!it || !FX.d) return; d.it = it;
+  var d = FX.d;
+  if (!d) return;
+
+  api('GET', '/api/fx/usd-toman').then(function (u) {
+    FX.usdToman = Number(u.rate);
+    if (!FX.usdToman || !isFinite(FX.usdToman)) throw new Error('نرخ تبدیل نامعتبر است');
+    return api('GET', '/api/fx/' + (d.kind === 'crypto' ? 'crypto' : 'world'));
+  }).then(function (j) {
+    if (!FX.d || FX.d.id !== d.id || FX.d.kind !== d.kind) return;
+
+    var it;
+    if (d.kind === 'crypto') {
+      it = (j.coins || []).filter(function (c) { return c.id === d.id; })[0];
+    } else {
+      it = d.id === 'USD'
+        ? { code: 'USD', name: 'دلار آمریکا', price: 1, change: null }
+        : (j.rates || []).filter(function (c) { return c.code === d.id; })[0];
+    }
+
+    if (!it) return;
+    d.it = it;
+
     if ($('fxp')) $('fxp').textContent = fmtN(it.price * FX.usdToman, 0) + ' تومان';
-    if (d.days === 1 && d.pts.length) { d.pts.push([Date.now(), it.price * FX.usdToman]); var r = drawChart($('fxcv'), d.pts, false); if (r && $('fxc')) $('fxc').innerHTML = chgHtml(r.pct, 1); }
+    if ($('fxc')) $('fxc').innerHTML = chgHtml(it.change, 1);
+
+    if (d.kind === 'crypto' && d.days === 1 && d.pts.length) {
+      d.pts.push([Date.now(), it.price * FX.usdToman]);
+      var r = drawChart($('fxcv'), d.pts, false);
+      if (r && $('fxc')) $('fxc').innerHTML = chgHtml(r.pct, 1);
+    }
+
     fxStats();
-  }).catch(function () { });
+  }).catch(function () {});
 }
 
 /* =============== طلا و نقره (وال‌گلد) =============== */
