@@ -20,6 +20,21 @@ const NAMES = { EUR: 'یورو', GBP: 'پوند انگلیس', JPY: 'ین ژاپ
 const EXTRA = ['AED', 'SAR', 'QAR', 'KWD', 'IQD', 'AFN', 'PKR', 'EGP', 'RUB'];
 const day = (d) => d.toISOString().slice(0, 10);
 
+// ---- نرخ دلار آزاد به تومان ----
+r.get('/fx/usd-toman', A.requireAuth, lim, ah(async (req, res) => {
+  const rate = await cached('fx:usd-toman', 600000, async () => {
+    const j = await (await http('https://nerkhara.com/api/v1/latest/usd.json',
+      { headers: { Accept: 'application/json' } }, 15000)).json();
+    const price = Number(String(j.item && j.item.price || '').replace(/,/g, ''));
+    const unit = String(j.item && j.item.unit || '').toUpperCase();
+    if (!Number.isFinite(price) || price <= 1000 || unit !== 'IRT')
+      throw new Error('نرخ دلار یا واحد دریافتی معتبر نیست');
+    return price;
+  });
+  res.json({ rate, unit: 'TOMAN', at: Date.now() });
+}));
+
+
 // ---- ارز دیجیتال (CoinGecko، قیمت به دلار) ----
 r.get('/fx/crypto', A.requireAuth, lim, ah(async (req, res) => {
   const v = await cached('cg:list', 60000, async () => {
