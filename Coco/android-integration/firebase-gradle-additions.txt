@@ -1,0 +1,14 @@
+// در build.gradle سطح پروژه، Google Services Gradle Plugin را مطابق مستندات فعلی Firebase اضافه کنید.
+// در app/build.gradle:
+plugins {
+    id 'com.google.gms.google-services'
+}
+
+dependencies {
+    implementation platform('com.google.firebase:firebase-bom:YOUR_CURRENT_STABLE_BOM')
+    implementation 'com.google.firebase:firebase-messaging'
+    implementation 'androidx.core:core:YOUR_CURRENT_STABLE_ANDROIDX_CORE'\n    implementation 'androidx.webkit:webkit:YOUR_CURRENT_STABLE_ANDROIDX_WEBKIT'
+}
+
+// فایل google-services.json را از Firebase Console برای شناسه com.app.cocoai بگیرید
+// و فقط در ماژول app قرار دهید. این فایل و Service Account را در مخزن عمومی منتشر نکنید.

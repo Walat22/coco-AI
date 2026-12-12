@@ -1,0 +1,18 @@
+<!-- موارد لازم را به AndroidManifest.xml فعلی اضافه کنید؛ manifest کامل را جایگزین نکنید. -->
+<uses-permission android:name="android.permission.INTERNET" />
+<!-- فقط Android 13 / API 33 به بالا و با درخواست زمان‌مند در زمان اجرا -->
+<uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
+<application>
+    <service
+        android:name=".CocoFirebaseMessagingService"
+        android:exported="false">
+        <intent-filter>
+            <action android:name="com.google.firebase.MESSAGING_EVENT" />
+        </intent-filter>
+    </service>
+
+    <meta-data
+        android:name="com.google.firebase.messaging.default_notification_channel_id"
+        android:value="coco_default" />
+</application>
