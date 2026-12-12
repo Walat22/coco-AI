@@ -431,7 +431,20 @@ function fsToggle(w) { if (document.fullscreenElement || document.webkitFullscre
 function playIn(el, u, auto) {
   el.innerHTML = ''; var e = embedOf(u), x, w = document.createElement('div'); w.className = 'pw';
   if (!e) { x = document.createElement('a'); x.href = u; x.target = '_blank'; x.rel = 'noopener noreferrer'; x.textContent = 'باز کردن لینک پخش'; x.className = 'sm'; el.appendChild(x); return; }
-  if (e.t === 'f') { x = document.createElement('iframe'); x.src = e.src + (auto && /youtube/.test(e.src) ? '&autoplay=1' : ''); x.className = 'ifr'; x.setAttribute('allow', 'fullscreen; autoplay'); x.setAttribute('allowfullscreen', ''); x.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation'); if (e.h) x.style.height = e.h + 'px'; }
+  if (e.t === 'f') {
+    x = document.createElement('iframe');
+    var isYT = /youtube/.test(e.src);
+    x.src = e.src + (auto && isYT ? '&autoplay=1' : '');
+    x.className = 'ifr';
+    x.setAttribute('allow', 'fullscreen; autoplay; encrypted-media; picture-in-picture');
+    x.setAttribute('allowfullscreen', '');
+    if (isYT) {
+      x.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    } else {
+      x.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
+    }
+    if (e.h) x.style.height = e.h + 'px';
+  }
   else { x = document.createElement(e.t === 'v' ? 'video' : 'audio'); x.controls = true; x.preload = 'none'; x.setAttribute('controlsList', 'nodownload'); x.setAttribute('playsinline', ''); if (e.t === 'v') x.disablePictureInPicture = true; x.oncontextmenu = function () { return false; }; x.className = e.t === 'v' ? 'vid' : 'aud'; x.src = e.src; }
   w.appendChild(x);
   if (e.t !== 'a') {
