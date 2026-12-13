@@ -189,4 +189,30 @@ CREATE TABLE IF NOT EXISTS mq_receipts(
   PRIMARY KEY(message_id, device_id)
 );
 CREATE INDEX IF NOT EXISTS mq_receipts_user_device_idx ON mq_receipts(user_id, device_id, message_id);
+-- تاریخچه دائمی پیام خصوصی؛ صف mq و رسیدهای دستگاهی برای سازگاری قدیمی حفظ می‌شوند.
+CREATE TABLE IF NOT EXISTS dm_messages(
+  id BIGSERIAL PRIMARY KEY,
+  conversation_key TEXT NOT NULL,
+  sender_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  recipient_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  client_id TEXT,
+  legacy_mq_id INT,
+  body JSONB NOT NULL,
+  status TEXT NOT NULL DEFAULT 'sent' CHECK(status IN ('sent','delivered','read')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  delivered_at TIMESTAMPTZ,
+  read_at TIMESTAMPTZ,
+  CHECK(sender_id <> recipient_id)
+);
+ALTER TABLE dm_messages ADD COLUMN IF NOT EXISTS legacy_mq_id INT;
+CREATE UNIQUE INDEX IF NOT EXISTS dm_legacy_mq_unique ON dm_messages(legacy_mq_id);
+CREATE UNIQUE INDEX IF NOT EXISTS dm_sender_client_unique ON dm_messages(sender_id,client_id) WHERE client_id IS NOT NULL;
+CREATE INDEX IF NOT EXISTS dm_conversation_order_idx ON dm_messages(conversation_key,id);
+CREATE INDEX IF NOT EXISTS dm_recipient_unread_idx ON dm_messages(recipient_id,read_at,id);
+CREATE INDEX IF NOT EXISTS dm_sender_recipient_idx ON dm_messages(sender_id,recipient_id,id);
+-- انتقال پیام‌های هنوز موجود در صف قدیمی به تاریخچه دائمی، بدون تکثیر در اجرای مجدد.
+INSERT INTO dm_messages(conversation_key,sender_id,recipient_id,legacy_mq_id,body,created_at)
+SELECT LEAST(src,dst)::text || ':' || GREATEST(src,dst)::text,src,dst,id,body,created_at FROM mq
+WHERE src IS NOT NULL AND dst IS NOT NULL AND src<>dst
+ON CONFLICT (legacy_mq_id) DO NOTHING;
 CREATE TABLE IF NOT EXISTS reports(id SERIAL PRIMARY KEY, src INT REFERENCES users(id) ON DELETE CASCADE, about INT, text TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());

@@ -707,10 +707,44 @@ function loadTix() {
   }).catch(function () { });
 }
 function isLite() { return document.body.className.indexOf('lite') > -1; }
+try { var _ac=JSON.parse(localStorage.getItem('coco-accent')||'null'); if(_ac&&_ac.length===2){document.documentElement.style.setProperty('--g1',_ac[0]);document.documentElement.style.setProperty('--g2',_ac[1]);document.documentElement.style.setProperty('--pr',_ac[0]);} if(localStorage.getItem('coco-hide-preview')==='1')document.body.classList.add('hide-msg-preview'); } catch(e) {}
 function applyLite(on) { var c = document.body.className.replace(/\s*\blite\b/g, ''); document.body.className = on ? c + ' lite' : c; }
 function settingsPage() {
-  infoPage('تنظیمات', '<p style="color:var(--mu);font-size:12.5px;line-height:22px;margin-bottom:10px">زبان پیش‌فرض: فارسی (راست‌چین). زبان‌های دیگر در نسخه بعد.</p><button class="btn g" style="margin-bottom:10px" data-b data-c="#ffb020" data-act="theme">تغییر حالت تیره / روشن</button><button class="btn g" style="margin-bottom:10px" data-b data-c="#2ec4b6" data-do="lite" id="litebtn">حالت سبک (گوشی‌های ضعیف): ' + (isLite() ? 'روشن' : 'خاموش') + '</button><div id="push-state" class="note">در حال بررسی وضعیت اعلان‌ها...</div><button class="btn g" data-b data-c="#4c8dff" data-do="pushon">فعال‌سازی اعلان وب</button>'); api('GET', '/api/push/status').then(function (j) { var e = $("push-state"); if (e) e.textContent = pushOk() ? (j.web_push ? 'اعلان وب قابل استفاده است؛ اجازه مرورگر و ثبت اشتراک لازم است.' : 'سرویس Web Push روی سرور آماده نیست.') : (j.native_fcm ? 'سرور FCM پیکربندی شده؛ اپ Android باید توکن دستگاه را ثبت کند.' : 'اعلان بومی WebView هنوز به اتصال Firebase در پروژه Android نیاز دارد.'); }).catch(function () {});
+  var u = ME || {}, avatar = '<div class="set-avatar">' + esc((u.name || u.email || 'ک').charAt(0).toUpperCase()) + '</div>';
+  var profile = '<div class="set-profile">' + avatar + '<div class="set-profile-txt"><b>' + esc(u.name || 'کاربر کوکو') + '</b><small dir="ltr">' + esc(u.username ? '@' + u.username : (u.email || 'حساب مهمان')) + '</small></div><button class="sm" data-do="' + (ME ? 'settings-profile' : 'settings-login') + '">' + (ME ? 'ویرایش' : 'ورود') + '</button></div>'; 
+  var row = function (id, icon, title, sub, color) { return '<button class="set-row" data-do="' + id + '"><i style="color:' + color + '">' + icon + '</i><span><b>' + title + '</b><small>' + sub + '</small></span><em>‹</em></button>'; };
+  var h = '<button class="btn g set-home" data-do="settings-home">↩ بازگشت به صفحه اصلی هوش مصنوعی</button>' + profile + '<div class="set-group">' +
+    row('settings-notifications','♧','اعلان‌ها و صداها','فعال‌سازی، وضعیت و مدیریت اعلان‌ها','#fb7185') +
+    row('settings-privacy','▣','حریم خصوصی و امنیت','پیش‌نمایش پیام‌ها و وضعیت نشست','#34d399') +
+    row('settings-storage','▤','داده‌ها و ذخیره‌سازی','مدیریت فایل‌های ذخیره‌شده روی دستگاه','#38bdf8') +
+    row('settings-appearance','◈','ظاهر و پوسته شیشه‌ای','رنگ‌بندی، حالت سبک و حالت روشن/تیره','#a78bfa') +
+    '</div><div class="set-foot">Coco AI · نسخه ' + esc((CFG.app && CFG.app.version) || '7.1') + '<br>زبان رابط: فارسی · راست‌چین</div>';
+  infoPage('تنظیمات', h);
 }
+function settingsProfilePage() {
+  if(!ME){go('acc');return;}
+  var u=ME||{};
+  infoPage('حساب و پروفایل','<button class="btn g set-home" data-do="settings-home">بازگشت به صفحه اصلی هوش مصنوعی</button><label>نام نمایشی</label><input id="sp-name" maxlength=60 value="'+esc(u.name||'')+'"><label>شناسه کاربری</label><input id="sp-user" dir="ltr" maxlength=24 value="'+esc(u.username||'')+'"><label>تاریخ تولد (اختیاری)</label><input id="sp-birth" type="date" value="'+esc(u.birth_date||'')+'"><div class="note">ایمیل حساب: '+esc(u.email||'—')+'</div><button class="btn" data-do="settings-save-profile">ذخیره تغییرات پروفایل</button>');
+}
+function settingsNotificationsPage() {
+  infoPage('اعلان‌ها و صداها','<button class="btn g set-home" data-do="settings-home">بازگشت به صفحه اصلی هوش مصنوعی</button><div id="push-state" class="note">در حال بررسی وضعیت سرویس اعلان...</div><button class="btn" data-do="pushon">فعال‌سازی / ثبت اعلان وب</button><button class="btn g" style="margin-top:8px" data-do="pushoff">غیرفعال‌سازی اعلان این دستگاه</button><button class="btn g" style="margin-top:8px" data-do="pushnative">همگام‌سازی اعلان بومی Android</button><p class="set-help">دریافت اعلان پس‌زمینه به مجوز سیستم‌عامل، پشتیبانی Web Push یا اتصال FCM در Wrapper اندروید وابسته است.</p>');
+  api('GET','/api/push/status').then(function(j){var e=$('push-state');if(e)e.textContent='وضعیت سرور: '+(j.web_push?'Web Push آماده':'Web Push پیکربندی نیست')+' · اشتراک این حساب: '+(j.web_subscribed?'فعال':'ثبت نشده')+' · FCM: '+(j.native_fcm?(j.native_registered?'توکن ثبت شده':'کلیدها آماده، توکن ثبت نشده'):'تنظیم نشده');}).catch(function(e){var x=$('push-state');if(x)x.textContent='دریافت وضعیت اعلان ناموفق بود: '+e.message;});
+}
+function settingsAppearancePage() {
+  var accents=[['#6c5cff','#18d4c4','بنفش کوکو'],['#7c3aed','#6366f1','بنفش آبی'],['#0f9d8a','#38bdf8','فیروزه‌ای'],['#e64980','#9775fa','صورتی'],['#d97706','#f59e0b','کهربایی']];
+  var h='<button class="btn g set-home" data-do="settings-home">بازگشت به صفحه اصلی هوش مصنوعی</button><h3>رنگ پوسته</h3><div class="set-colors">'+accents.map(function(a,i){return '<button data-do="settings-accent" data-id="'+i+'" style="--sw1:'+a[0]+';--sw2:'+a[1]+'"><i></i><small>'+a[2]+'</small></button>';}).join('')+'</div><button class="btn g" style="margin-top:10px" data-act="theme">تغییر حالت روشن / تیره</button><button class="btn g" style="margin-top:8px" data-do="lite" id="litebtn">حالت سبک: '+(isLite()?'روشن':'خاموش')+'</button><p class="set-help">تغییر رنگ و حالت سبک بلافاصله اعمال و روی همین دستگاه ذخیره می‌شود.</p>';
+  infoPage('ظاهر و پوسته شیشه‌ای',h);
+}
+function settingsPrivacyPage() {
+  var on=false;try{on=localStorage.getItem('coco-hide-preview')==='1';}catch(e){}
+  infoPage('حریم خصوصی و امنیت','<button class="btn g set-home" data-do="settings-home">بازگشت به صفحه اصلی هوش مصنوعی</button><div class="set-row-static"><b>پیش‌نمایش متن گفتگوها</b><small>مخفی‌سازی متن آخرین پیام در فهرست گفتگوهای همین دستگاه</small><button class="sm '+(on?'on':'')+'" data-do="settings-preview">'+(on?'مخفی است':'نمایش داده می‌شود')+'</button></div><div class="set-row-static"><b>نشست فعلی</b><small>حساب: '+esc(ME&&ME.email||'—')+' · ورود امن با نشست سمت سرور</small></div><p class="set-help">این گزینه فقط پیش‌نمایش محلی را کنترل می‌کند و پیام‌های ذخیره‌شده روی سرور یا وضعیت تحویل را تغییر نمی‌دهد.</p>');
+}
+function settingsStoragePage() {
+  infoPage('داده‌ها و ذخیره‌سازی','<button class="btn g set-home" data-do="settings-home">بازگشت به صفحه اصلی هوش مصنوعی</button><div id="storage-info" class="note">در حال محاسبه فایل‌های ذخیره‌شده...</div><button class="btn g" data-do="settings-clear-files">پاک کردن فایل‌های تولیدشده از این دستگاه</button><p class="set-help">این عملیات فقط فایل‌های محلی تولیدشده را پاک می‌کند؛ پیام‌رسان، تاریخچه چت هوش مصنوعی و اطلاعات دیتابیس حذف نمی‌شوند.</p>');
+  idbAll().then(function(a){var e=$('storage-info');if(e)e.textContent='تعداد فایل‌های محلی: '+a.length+' · مجموع حجم: '+(a.reduce(function(n,x){return n+(x.blob&&x.blob.size||0);},0)/1048576).toFixed(2)+' مگابایت';}).catch(function(e){var x=$('storage-info');if(x)x.textContent='خواندن فضای ذخیره‌سازی ممکن نیست: '+e.message;});
+}
+
+
 
 /* ---------- تم‌های مناسبتی متحرک ---------- */
 // هر مناسبت: نام، بازه، رنگ حباب، ذرات متحرک (نوع، تعداد)، بنر، پالت و شرط تاریخ (میلادی/شمسی/قمری). مدیر هر تم را از پنل فعال/غیرفعال می‌کند
@@ -865,6 +899,17 @@ document.addEventListener('click', function (e) {
   else if (d === 'fs') { var fw = b.closest('.pw') || b.closest('figure'); if (fw) fsToggle(fw); }
   else if (d === 'cont') { b.parentNode.removeChild(b); $('ci').value = 'لطفاً دقیقاً از همان‌جایی که پاسخ قطع شد، ادامه بده.'; sendChat(); }
   else if (d === 'web') { WEB = !WEB; b.className = WEB ? 'ib wb' : 'ib'; toast(WEB ? 'جستجوی اینترنت برای پیام بعدی فعال شد' : 'جستجوی اینترنت خاموش شد'); }
+  else if (d === 'settings-home') go('home');
+  else if (d === 'settings-login') go('acc');
+  else if (d === 'settings-profile') settingsProfilePage();
+  else if (d === 'settings-notifications') settingsNotificationsPage();
+  else if (d === 'settings-privacy') settingsPrivacyPage();
+  else if (d === 'settings-storage') settingsStoragePage();
+  else if (d === 'settings-appearance') settingsAppearancePage();
+  else if (d === 'settings-save-profile') api('PUT','/api/profile',{name:$('sp-name').value,username:$('sp-user').value,birth_date:$('sp-birth').value||null}).then(refresh).then(function(){settingsPage();toast('پروفایل ذخیره شد');}).catch(function(x){toast(x.message);});
+  else if (d === 'settings-accent') { var ac=[['#6c5cff','#18d4c4'],['#7c3aed','#6366f1'],['#0f9d8a','#38bdf8'],['#e64980','#9775fa'],['#d97706','#f59e0b']][+id]; if(ac){document.documentElement.style.setProperty('--g1',ac[0]);document.documentElement.style.setProperty('--g2',ac[1]);document.documentElement.style.setProperty('--pr',ac[0]);try{localStorage.setItem('coco-accent',JSON.stringify(ac));}catch(e){} toast('رنگ پوسته اعمال شد');} }
+  else if (d === 'settings-preview') { var v=false;try{v=localStorage.getItem('coco-hide-preview')==='1';localStorage.setItem('coco-hide-preview',v?'0':'1');}catch(e){} document.body.classList.toggle('hide-msg-preview',!v);settingsPrivacyPage(); }
+  else if (d === 'settings-clear-files') { idbAll().then(function(a){return Promise.all(a.map(function(x){return idbDel(x.id);}));}).then(function(){settingsStoragePage();toast('فایل‌های محلی پاک شدند');}).catch(function(x){toast(x.message);}); }
   else if (d === 'lite') { applyLite(!isLite()); try { localStorage.setItem('nxl', isLite() ? '1' : '0'); } catch (e) { } applySeason(); $('litebtn').textContent = 'حالت سبک (گوشی‌های ضعیف): ' + (isLite() ? 'روشن' : 'خاموش'); }
   else if (d === 'pushon') pushSub(true);
   else if (d === 'pushnative') { if (window.CocoAndroid && window.CocoAndroid.postMessage) window.CocoAndroid.postMessage('syncPushToken'); else toast('اتصال FCM اندروید آماده نیست'); }
