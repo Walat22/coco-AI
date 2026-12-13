@@ -30,7 +30,7 @@ app.use(helmet({
       imgSrc: ["'self'", 'data:', 'blob:', 'https:'],
       mediaSrc: ["'self'", 'blob:', 'data:', 'https:'],
       connectSrc: ["'self'"],
-      frameSrc: ['https://www.youtube-nocookie.com', 'https://www.aparat.com', 'https://open.spotify.com'],
+      frameSrc: ["'self'", 'https://www.youtube-nocookie.com', 'https://www.aparat.com', 'https://open.spotify.com'],
       objectSrc: ["'none'"], baseUri: ["'self'"], formAction: ["'self'"]
     }
   },
@@ -56,6 +56,10 @@ app.use('/api', require('./routes/ai'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api', (req, res) => res.status(404).json({ error: 'مسیر یافت نشد' }));
 // فایل‌های رابط کاربری همیشه با ETag بازبینی می‌شوند تا بعد از هر استقرار، نسخه جدید دیده شود
+app.get('/messenger.html', (req, res, next) => {
+  res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self'; frame-ancestors 'self'");
+  next();
+});
 app.use(express.static(path.join(__dirname, '..', 'public'), { setHeaders: (res, p) => { res.setHeader('Cache-Control', /\.(png|ico)$/.test(p) ? 'public, max-age=86400' : 'no-cache'); } }));
 app.use((err, req, res, next) => { // eslint-disable-line
   console.error(err);

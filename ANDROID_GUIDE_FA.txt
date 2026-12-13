@@ -17,7 +17,7 @@ webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
 @Override
 public void onPermissionRequest(final android.webkit.PermissionRequest r) {
   runOnUiThread(() -> {
-    if (!"coco-ai-13cb.onbelmo.uk".equals(r.getOrigin().getHost())) { r.deny(); return; }
+    if (!"coco-ai-5d79.onbelmo.uk".equals(r.getOrigin().getHost())) { r.deny(); return; }
     String[] need = {android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.CAMERA};
     for (String p : need) if (checkSelfPermission(p) != android.content.pm.PackageManager.PERMISSION_GRANTED) { r.deny(); requestPermissions(need, 7); return; }
     r.grant(r.getResources());
@@ -25,3 +25,22 @@ public void onPermissionRequest(final android.webkit.PermissionRequest r) {
 }
 بار اول بعد از دادن اجازه، دوباره تماس بگیرید یا میکروفن را بزنید.
 ارسال فایل به onShowFileChooser نیاز دارد (اگر در بخش هوش مصنوعی فایل انتخاب می‌شود، از قبل دارید).
+
+۴) دکمه ارسال فایل در WebView فقط با این متد کار می‌کند (داخل همان WebChromeClient؛ نسخه قبلی آن را پاک کنید):
+private android.webkit.ValueCallback<android.net.Uri[]> fileCb;   // فیلد کلاس Activity
+@Override
+public boolean onShowFileChooser(WebView v, android.webkit.ValueCallback<android.net.Uri[]> cb, FileChooserParams p) {
+  if (fileCb != null) fileCb.onReceiveValue(null);
+  fileCb = cb;
+  startActivityForResult(p.createIntent(), 9);
+  return true;
+}
+و در خود Activity:
+@Override protected void onActivityResult(int req, int res, android.content.Intent data) {
+  super.onActivityResult(req, res, data);
+  if (req == 9 && fileCb != null) {
+    fileCb.onReceiveValue(FileChooserParams.parseResult(res, data));
+    fileCb = null;
+  }
+}
+(در Activity نام FileChooserParams را android.webkit.WebChromeClient.FileChooserParams بنویسید.)
