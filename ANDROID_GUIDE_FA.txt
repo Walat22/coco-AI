@@ -17,7 +17,7 @@ webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
 @Override
 public void onPermissionRequest(final android.webkit.PermissionRequest r) {
   runOnUiThread(() -> {
-    if (!"coco-ai-5d79.onbelmo.uk".equals(r.getOrigin().getHost())) { r.deny(); return; }
+    if (!"coco-ai-13cb.onbelmo.uk".equals(r.getOrigin().getHost())) { r.deny(); return; }
     String[] need = {android.Manifest.permission.RECORD_AUDIO, android.Manifest.permission.CAMERA};
     for (String p : need) if (checkSelfPermission(p) != android.content.pm.PackageManager.PERMISSION_GRANTED) { r.deny(); requestPermissions(need, 7); return; }
     r.grant(r.getResources());

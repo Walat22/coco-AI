@@ -8,7 +8,7 @@ function db(v) { return new Promise(function (ok, no) { var o = indexedDB.open('
 function save() { return db(state.chats).catch(fail); }
 function now() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':' + ('0' + d.getMinutes()).slice(-2); }
 function chatFor(peer, name) {
-  var c = state.chats.filter(function (x) { return x.peer === peer || (x.type === 'private' && name && x.username === '@' + name); })[0];
+  var c = state.chats.filter(function (x) { return x.peer === peer || (peer && x.type === 'private' && x.username === '@' + name); })[0];
   if (!c) { c = { id: 'u' + peer, type: 'private', name: peer ? name : 'پشتیبانی رسمی کوکو', username: '@' + (peer ? name : 'koko_support'), avatarColor: '#3390ec', messages: [] }; state.chats.unshift(c); }
   c.peer = peer; return c;
 }
@@ -24,7 +24,7 @@ function send(extra) {
   var c = active(); if (!c) return;
   var m = { id: me.id + '-' + Date.now(), me: 1, text: extra.text || '', time: now(), replyTo: state.replyingToText };
   for (var k in extra) m[k] = extra[k];
-  peerOf(c).then(function (p) { return api('send', { to: p, body: { cid: m.id, text: m.text, replyTo: m.replyTo, img: m.img, file: m.file, fn: m.fn } }); })
+  peerOf(c).then(function (p) { return api('send', { to: p, body: { sup: me.admin && c.sup, cid: m.id, text: m.text, replyTo: m.replyTo, img: m.img, file: m.file, fn: m.fn } }); })
     .then(function () { c.messages.push(m); cancelReply(); renderChatMessages(); renderChatList(); save(); var i = document.getElementById('chat-message-input'); if (!extra.img && !extra.file) i.value = ''; }).catch(function (e) { alert(e.message); });
 }
 window.sendChatMessage = function () { var t = document.getElementById('chat-message-input').value.trim(); if (t) send({ text: t }); };
@@ -91,7 +91,8 @@ function receive(x) {
   if (b.kind === 'end') { if (call && call.id === b.cid) hang(false); return; }
   if (b.kind === 'answer') { if (call && call.id === b.cid && call.pc) call.pc.setRemoteDescription({ type: 'answer', sdp: b.sdp }).catch(bad); return; }
   if (b.kind || b.g) return;
-  var c = chatFor(x.dev && !me.admin ? 0 : x.src, x.username);
+  var c = chatFor(x.dev && b.sup && !me.admin ? 0 : x.src, x.username);
+  if (me.admin) c.sup = !!b.support;
   if (c.messages.some(function (m) { return m.id === b.cid; })) return;
   c.messages.push({ id: b.cid, me: 0, text: b.text || '', time: now(), replyTo: b.replyTo, img: b.img, file: b.file, fn: b.fn });
 }
@@ -117,13 +118,15 @@ file.onchange = function () {
   };
   r.readAsDataURL(f);
 };
-var home = document.createElement('button'); home.textContent = '✦ هوش مصنوعی'; home.style.cssText = 'position:absolute;bottom:110px;left:14px;padding:8px 14px;border-radius:20px;background:rgba(51,144,236,.85);color:#fff;font-size:12px;z-index:30';
+var home = document.createElement('button'); home.textContent = '✦ هوش مصنوعی'; home.style.cssText = 'position:fixed;bottom:calc(170px + env(safe-area-inset-bottom,0px));right:16px;padding:8px 14px;border-radius:20px;background:rgba(51,144,236,.85);color:#fff;font-size:12px;z-index:30';
 home.onclick = function () { parent.postMessage('coco-home', location.origin); }; document.getElementById('page-home').appendChild(home);
+var fab = document.querySelector('#page-home button.fixed'); if (fab) fab.style.bottom = 'calc(164px + env(safe-area-inset-bottom,0px))';
 window.cocoSupport = function () { state.activeChatId = chatFor(0).id; openChatRoom(state.activeChatId); };
 api('me').then(function (j) {
   me = j;
   return db().then(function (v) {
     if (v) state.chats = v;
+    state.chats.forEach(function (c) { if (c.peer === 0 && c.username !== '@koko_support') delete c.peer; });
     if (me.username) state.profile.username = '@' + me.username;
     if (!state.profile.firstName) state.profile.firstName = me.name || '';
     renderChatList(); poll(); setInterval(poll, 3000);
