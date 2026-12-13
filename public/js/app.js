@@ -181,7 +181,7 @@ function addMsg(role, text, id) {
 function addActs(m, role) {
   if (!m.parentNode || m.querySelector('.act')) return;
   var a = document.createElement('span'); a.className = 'act';
-  a.innerHTML = role === 'u' ? '<button data-do="edit">ویرایش</button>' : '<button data-do="copy">کپی پاسخ</button>';
+  a.innerHTML = role === 'u' ? '<button data-do="edit">ویرایش</button><button data-do="copy">کپی</button>' : '<button data-do="copy">کپی پاسخ</button><button data-do="mrep">گزارش</button>';
   m.appendChild(a);
 }
 function loadMsgs() {
@@ -893,7 +893,9 @@ document.addEventListener('keydown', function (e) {
 /* ---------- حالت اپلیکیشن: تمام‌صفحه، بدون زوم، بدون انتخاب/کپی متن ---------- */
 function isField(t) { return t && /^(INPUT|TEXTAREA)$/.test(t.tagName); }
 document.addEventListener('selectstart', function (e) { if (!isField(e.target)) e.preventDefault(); });
-document.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+document.addEventListener('contextmenu', function (e) { if (!isField(e.target)) e.preventDefault(); });
+// دکمه ارسال در WebView: فوکوس (و کیبورد) حفظ می‌شود تا صفحه زیر انگشت جابه‌جا نشود
+document.addEventListener('mousedown', function (e) { if (e.target.closest('[data-do="send"],[data-mx="send"]')) e.preventDefault(); });
 document.addEventListener('copy', function (e) { if (!isField(document.activeElement)) e.preventDefault(); });
 document.addEventListener('cut', function (e) { if (!isField(document.activeElement)) e.preventDefault(); });
 document.addEventListener('dragstart', function (e) { e.preventDefault(); });
@@ -902,7 +904,7 @@ document.addEventListener('touchmove', function (e) { if (e.touches && e.touches
 document.addEventListener('wheel', function (e) { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
 var fsDone = false;
 document.addEventListener('touchend', function () {
-  if (fsDone) return; fsDone = true;
+  if (fsDone || /; wv\)/.test(navigator.userAgent) || window.CocoAndroid) return; fsDone = true;
   var st = window.matchMedia && matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches;
   var el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen;
   if (!st && rq) { try { var p = rq.call(el); if (p && p.catch) p.catch(function () { }); } catch (e) { } }

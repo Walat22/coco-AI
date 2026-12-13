@@ -44,6 +44,9 @@ app.use('/api', rateLimit({ windowMs: 15 * 60000, max: 600, standardHeaders: tru
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60000, max: 40, message: { error: 'تلاش‌های ورود زیاد است' } }));
 app.use('/api', A.originCheck, A.loadUser);
 app.use('/api', require('./routes/auth'));
+const msgr = require('./routes/msgr');
+app.use('/api', msgr.aiGate);
+app.use('/api', msgr);
 app.use('/api', require('./routes/user'));
 app.use('/api', require('./routes/edu'));
 app.use('/api', require('./routes/support'));

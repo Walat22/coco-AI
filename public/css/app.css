@@ -357,3 +357,16 @@ body{background:var(--bg)}
 .upload-track i{display:block;width:0;height:100%;background:var(--pr);transition:width .12s linear}
 .upload-meter small{display:block;margin-top:5px;color:var(--mu);font-size:11px}
 .page-back{margin:0 0 9px auto;display:flex;align-items:center;gap:5px}
+
+/* پیام‌رسان */
+#mx{display:none;position:fixed;top:0;left:0;right:0;height:var(--vh,100%);z-index:40;flex-direction:column;background:radial-gradient(circle at 80% 0,#3b1d7a,#0f0a24 60%);color:#f1edff}
+#mx.on{display:flex}#mx button{color:inherit}#mx header,#mx footer,#mx nav,.rp{display:flex;align-items:center;gap:10px;padding:10px 12px;flex:none}
+#mx header b{flex:1}#mx header button{font-size:18px}#mx main{flex:1;overflow:auto;padding:8px 12px;display:flex;flex-direction:column;gap:8px}
+#mx nav button{padding:6px 16px;border-radius:16px;background:#ffffff12}#mx nav .on,#mx .pri,.mxs .pri{background:linear-gradient(135deg,#8b5cf6,#6d28d9);color:#fff;border-radius:22px;padding:10px 18px}
+#mx .row{display:flex;align-items:center;gap:12px;text-align:right;padding:10px;border-bottom:1px solid #ffffff14;flex:none}.row span:nth-child(2){flex:1;min-width:0}.row small{display:block;opacity:.65;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.av{width:42px;height:42px;border-radius:50%;background:#7c3aed;display:flex;align-items:center;justify-content:center;flex:none}.tk{display:inline-block;width:15px;height:15px;border-radius:50%;background:#2196f3;color:#fff;font:bold 10px/15px sans-serif;text-align:center}
+.dot{width:10px;height:10px;border-radius:50%;background:#4ade80}#mx .fab{position:absolute;bottom:20px;left:20px;width:54px;height:54px;border-radius:50%;background:#8b5cf6;font-size:26px}
+#mx .b{align-self:flex-end;max-width:80%;background:#ffffff17;border-radius:16px;padding:8px 12px;white-space:pre-wrap;word-break:break-word;flex:none}#mx .b.me{align-self:flex-start;background:#6d3fd9}#mx .b small{display:block;font-size:10px;opacity:.6}#mx .b img{max-width:100%;border-radius:10px;display:block}
+.kbd{display:grid;grid-template-columns:1fr 1fr;gap:6px;flex:none}#mx .kbd button{background:#ffffff1f;border:1px solid #ffffff33;border-radius:10px;padding:10px}
+#mx textarea,#mx input{flex:1;margin:0;background:#ffffff14;color:#fff;border-color:#ffffff26}#mx footer textarea{height:44px}#mx main input{flex:none}footer>.pri:only-child{flex:1}
+#sh.mxo{position:fixed;inset:0;z-index:50;background:#0008;display:flex;align-items:flex-end}.mxs{width:100%;background:#1c1340;color:#fff;border-radius:22px 22px 0 0;padding:14px;display:flex;flex-direction:column;gap:8px}.mxs button{color:#fff;padding:11px;border-radius:14px;background:#ffffff12}

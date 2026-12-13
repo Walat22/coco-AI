@@ -8,7 +8,7 @@ var CT=[
 {n:'ابزارهای بدون هوش مصنوعی',c:'#4c8dff',noai:1,f:[['فیلتر عکس','فیلترهای حرفه‌ای عکس','cam'],['ساخت کلیپ','۵۰ انیمیشن + خروجی ویدئو','film'],['ویرایش تگ موزیک','کاور، هنرمند، ژانر و...','music']]},
 {n:'مالی',c:'#e9a319',fin:1,f:[['ارز','دیجیتال و ارزهای جهانی','chart'],['طلا و نقره','قیمت لحظه‌ای وال‌گلد','star']]}
 ];
-var cur=0,hist=[],NAV=[['home','خانه','home'],['msg','پیام‌رسان','msgr',1],['svc','خدمات','grid'],['chat','چت کوکو','chat'],['acc','حساب کاربری','user']];
+var cur=0,hist=[],NAV=[['home','خانه','home'],['msg','پیام‌رسان','msgr'],['svc','خدمات','grid'],['chat','چت کوکو','chat'],['acc','حساب کاربری','user']];
 function $(i){return document.getElementById(i)}
 function toast(t){var e=$('toast');e.textContent=t;e.style.opacity=1;clearTimeout(toast.t);toast.t=setTimeout(function(){e.style.opacity=0},2600)}
 function show(p){var a=document.querySelectorAll('.pg'),i;for(i=0;i<a.length;i++)a[i].className='pg';$('p-'+p).className='pg on';$('main').scrollTop=0;var b=document.querySelectorAll('#nav button');for(i=0;i<b.length;i++)b[i].className=b[i].getAttribute('data-p')===p?'on':'';if(hist[hist.length-1]!==p)hist.push(p)}
