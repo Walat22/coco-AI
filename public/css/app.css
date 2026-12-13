@@ -385,3 +385,81 @@ body{background:var(--bg)}
 #mx .go,.mxs .go{display:flex;flex:1;justify-content:center;align-items:center;padding:12px;border-radius:22px;background:#7c4dff;color:#fff;font-weight:700}
 #mx .rp{display:flex;gap:10px;padding:8px 14px;background:#1d1640}#mx .rp span{flex:1}#mx .em{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;padding:8px;background:#1d1640;font-size:22px}
 #sh.mxo{position:fixed;inset:0;z-index:50;background:#0009;display:flex;align-items:flex-end}.mxs{width:100%;background:#1d1640;color:#fff;border-radius:22px 22px 0 0;padding:14px 14px calc(14px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;gap:8px}.mxs button{padding:12px;border-radius:14px;background:#ffffff12}.mxs input{width:100%}
+
+
+/* Coco Messenger Glass UI — polished responsive glass surfaces and motion */
+#mx{
+  overflow:hidden;
+  color:#f8f6ff;
+  background:
+    radial-gradient(ellipse at 12% 8%,rgba(119,74,255,.32),transparent 38%),
+    radial-gradient(ellipse at 88% 78%,rgba(0,205,255,.16),transparent 34%),
+    linear-gradient(145deg,#090b1b 0%,#17102d 48%,#0b1425 100%);
+  isolation:isolate;
+  animation:mxScreenIn .42s cubic-bezier(.2,.8,.2,1) both;
+}
+#mx:before,#mx:after{content:"";position:absolute;z-index:-1;pointer-events:none;border-radius:50%;filter:blur(55px);opacity:.45;animation:mxFloat 12s ease-in-out infinite alternate}
+#mx:before{width:220px;height:220px;top:10%;right:-95px;background:#763cff}
+#mx:after{width:190px;height:190px;bottom:15%;left:-90px;background:#00b8dc;animation-delay:-5s}
+#mx .mh,#mx .mf,#mx .mn,#mx .sr,#mx .chips,#mx .rp,#mx .em{
+  background:rgba(22,20,48,.48);
+  -webkit-backdrop-filter:blur(24px) saturate(155%);
+  backdrop-filter:blur(24px) saturate(155%);
+  border-color:rgba(255,255,255,.12);
+}
+#mx .mh{min-height:66px;border-bottom:1px solid rgba(255,255,255,.10);box-shadow:0 8px 30px #03030d33}
+#mx .sr{padding:12px 14px 8px}
+#mx .sr input{border:1px solid rgba(255,255,255,.13);background:rgba(255,255,255,.075);box-shadow:inset 0 1px 0 #ffffff12;transition:border-color .22s,background .22s,box-shadow .22s}
+#mx .sr input:focus{outline:none;border-color:#a78bfa;background:#ffffff12;box-shadow:0 0 0 3px #8b5cf633}
+#mx .chips{padding:6px 14px 12px;gap:9px}
+#mx .chips button{border:1px solid rgba(255,255,255,.10);background:rgba(255,255,255,.065);transition:transform .2s,background .2s,box-shadow .2s}
+#mx .chips button:active{transform:scale(.94)}
+#mx .chips .on{background:linear-gradient(135deg,#8156ffbb,#4c9dff88);border-color:#b9a2ff77;box-shadow:0 5px 18px #7c3aed33}
+#mx .ml{padding:8px 10px 18px;scrollbar-width:thin;scrollbar-color:#ffffff30 transparent}
+#mx .row{margin:5px 0;padding:13px 12px;border:1px solid rgba(255,255,255,.075);border-radius:20px;background:rgba(255,255,255,.055);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);box-shadow:0 8px 24px #00000012;transition:transform .22s,background .22s,border-color .22s;animation:mxRowIn .35s both}
+#mx .row:active{transform:scale(.985);background:rgba(255,255,255,.11)}
+#mx .av{background:linear-gradient(145deg,#9b72ff,#4b6dce)!important;border:1px solid #ffffff44;box-shadow:0 6px 20px #7755ff55}
+#mx .fab{bottom:calc(88px + env(safe-area-inset-bottom,0px));background:linear-gradient(145deg,#a78bfa,#6941db);border:1px solid #ffffff55;box-shadow:0 12px 32px #7146e888;transition:transform .25s,filter .25s}
+#mx .fab:active{transform:scale(.9) rotate(-8deg)}
+#mx .mn{border-top:1px solid rgba(255,255,255,.12);box-shadow:0 -12px 34px #03030d33;padding-top:10px}
+#mx .mn button{min-height:48px;transition:transform .22s,color .22s,opacity .22s}
+#mx .mn button:active{transform:translateY(-3px) scale(.96)}
+#mx .mn .on{color:#d7c6ff;text-shadow:0 0 18px #a78bfa99}
+#mx .msgs{gap:10px;padding:16px 13px 22px;background:transparent;overscroll-behavior:contain}
+#mx .dy{position:sticky;top:5px;z-index:1;padding:5px 13px;border:1px solid #ffffff18;background:rgba(15,18,40,.55);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);color:#e8e2ff}
+#mx .b{max-width:min(82%,520px);padding:10px 13px;border:1px solid rgba(255,255,255,.12);border-radius:20px 20px 20px 6px;background:linear-gradient(145deg,rgba(255,255,255,.14),rgba(255,255,255,.065));-webkit-backdrop-filter:blur(20px) saturate(145%);backdrop-filter:blur(20px) saturate(145%);box-shadow:0 8px 24px #0002;animation:mxBubbleIn .28s cubic-bezier(.2,.8,.2,1) both}
+#mx .b.me{background:linear-gradient(145deg,rgba(126,87,255,.58),rgba(68,92,190,.34));border-color:#c4b5fd44;border-radius:20px 20px 6px 20px}
+#mx .b small{margin-top:5px;color:#e8e3ff}
+#mx .mx-photo{display:block;max-width:100%;padding:0!important;margin:0 0 5px!important;border-radius:14px;overflow:hidden;background:transparent!important}
+#mx .b img{max-width:min(100%,280px);max-height:300px;object-fit:cover;border:1px solid #ffffff22;cursor:zoom-in;transition:transform .3s,filter .3s}
+#mx .mx-photo:active img{transform:scale(.97);filter:brightness(.86)}
+#mx .mf{gap:9px;padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px));border-top:1px solid #ffffff15;box-shadow:0 -8px 30px #0002}
+#mx .mf>button{width:42px;min-width:42px;height:44px;border-radius:15px;background:rgba(255,255,255,.08);transition:transform .2s,background .2s}
+#mx .mf>button:active{transform:scale(.9);background:#ffffff20}
+#mx textarea{height:46px;max-height:120px;padding:12px 15px;border:1px solid #ffffff16;border-radius:19px;background:rgba(255,255,255,.085);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);transition:border-color .2s,box-shadow .2s}
+#mx textarea:focus{outline:none;border-color:#a78bfa88;box-shadow:0 0 0 3px #8b5cf622}
+#mx .mf .snd{background:linear-gradient(145deg,#a78bfa,#6841dc);box-shadow:0 5px 16px #7048e855}
+#mx .mf .snd.sending{animation:mxSendPulse .8s ease-in-out infinite}
+#mx .rp{border-top:1px solid #ffffff12}
+#mx .em{grid-template-columns:repeat(8,minmax(0,1fr));gap:7px;background:rgba(17,16,42,.72);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+#mx .em button{padding:6px;border-radius:12px;transition:transform .18s,background .18s}
+#mx .em button:active{transform:scale(1.2);background:#ffffff20}
+#sh.mxo{background:rgba(2,4,15,.62);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);animation:mxFadeIn .2s both}
+#sh .mxs{border:1px solid #ffffff22;border-bottom:0;background:rgba(27,24,58,.88);-webkit-backdrop-filter:blur(30px) saturate(160%);backdrop-filter:blur(30px) saturate(160%);box-shadow:0 -18px 55px #0006;animation:mxSheetIn .3s cubic-bezier(.2,.8,.2,1) both}
+#sh .mxs button{border:1px solid #ffffff12;background:#ffffff0d;transition:transform .18s,background .18s}
+#sh .mxs button:active{transform:scale(.98);background:#ffffff20}
+.mxviewer{position:fixed;inset:0;z-index:1000;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.96);opacity:0;visibility:hidden;transition:opacity .25s,visibility .25s;touch-action:pan-x pan-y}
+.mxviewer.on{opacity:1;visibility:visible}
+.mxviewer img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;animation:mxPhotoIn .28s cubic-bezier(.2,.8,.2,1) both}
+.mxv-close{position:absolute;top:calc(16px + env(safe-area-inset-top,0px));right:16px;width:44px;height:44px;border:1px solid #ffffff44;border-radius:50%;background:#ffffff1a;color:white;font-size:30px;line-height:1;z-index:2}
+body.mx-view-open{overflow:hidden}
+@keyframes mxScreenIn{from{opacity:0;transform:translateY(12px) scale(.99)}to{opacity:1;transform:none}}
+@keyframes mxFadeIn{from{opacity:0}to{opacity:1}}
+@keyframes mxSheetIn{from{opacity:0;transform:translateY(35px)}to{opacity:1;transform:none}}
+@keyframes mxBubbleIn{from{opacity:0;transform:translateY(9px) scale(.97)}to{opacity:1;transform:none}}
+@keyframes mxRowIn{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes mxPhotoIn{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:scale(1)}}
+@keyframes mxSendPulse{50%{transform:scale(.9);filter:brightness(1.35)}}
+@keyframes mxFloat{from{transform:translate3d(0,0,0)}to{transform:translate3d(35px,-25px,0)}}
+@media(min-width:700px){#mx{left:auto;width:min(100%,560px);right:50%;transform:translateX(50%);border-left:1px solid #ffffff20;border-right:1px solid #ffffff20;box-shadow:0 0 80px #0008}}
+@media(prefers-reduced-motion:reduce){#mx *,#mx:before,#mx:after,#sh .mxs,.mxviewer img{animation:none!important;transition:none!important;scroll-behavior:auto!important}}

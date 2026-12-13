@@ -26,14 +26,25 @@ r.post('/msgr/send', gate, ah(async (q, res) => {
   const b = q.body, to = b.to === 0 ? (await admin() || {}).id : +b.to;
   const text = String(b.text || '').slice(0, 4000), img = /^data:image\/jpeg;base64,/.test(b.img) && b.img.length < 700000 ? b.img : '';
   if (!to || (!text && !img)) return res.status(400).json({ error: 'ارسال ممکن نیست' });
+  const recipient = await db.one('SELECT id FROM users WHERE id=$1', [to]);
+  if (!recipient) return res.status(404).json({ error: 'حساب گیرنده پیدا نشد' });
   await db.q("DELETE FROM mq WHERE created_at<now()-interval '30 days'");
-  await db.q('INSERT INTO mq(src,dst,body) VALUES($1,$2,$3)', [q.user.id, to, JSON.stringify({ text, img, support: b.to === 0 })]);
-  res.json({ ok: true });
+  const saved = await db.one(
+    'INSERT INTO mq(src,dst,body) VALUES($1,$2,$3) RETURNING id,created_at',
+    [q.user.id, to, JSON.stringify({ text, img, support: b.to === 0 })]
+  );
+  res.json({ ok: true, message_id: saved.id, created_at: saved.created_at });
 }));
-r.get('/msgr/inbox', ah(async (q, res) => res.json({ items: await all('SELECT m.id,m.src,m.body,m.created_at,u.username,u.verified,(u.email=$2) AS dev FROM mq m JOIN users u ON u.id=m.src WHERE m.dst=$1 ORDER BY m.id LIMIT 20', [q.user.id, A.adminEmail()]) })));
+r.get('/msgr/inbox', ah(async (q, res) => res.json({
+  items: await all(
+    'SELECT m.id,m.src,m.body,m.created_at,u.username,u.verified,(u.email=$2) AS dev FROM mq m JOIN users u ON u.id=m.src WHERE m.dst=$1 ORDER BY m.id ASC LIMIT 50',
+    [q.user.id, A.adminEmail()]
+  )
+})));
 r.post('/msgr/ack', ah(async (q, res) => {
-  await db.q('DELETE FROM mq WHERE dst=$1 AND id=ANY($2::int[])', [q.user.id, [].concat(q.body.ids || []).map(Number)]);
-  res.json({ ok: true });
+  const ids = [].concat((q.body && q.body.ids) || []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 100);
+  if (ids.length) await db.q('DELETE FROM mq WHERE dst=$1 AND id=ANY($2::int[])', [q.user.id, ids]);
+  res.json({ ok: true, acknowledged: ids.length });
 }));
 r.post('/msgr/report', ah(async (q, res) => {
   await db.q('INSERT INTO reports(src,about,text) VALUES($1,$2,$3)', [q.user.id, +q.body.about || null, String(q.body.text || '').slice(0, 2000)]);

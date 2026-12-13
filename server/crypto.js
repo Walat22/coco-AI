@@ -1,7 +1,9 @@
 const crypto = require('crypto');
 function key() {
-  const k = Buffer.from(process.env.ENC_KEY || '', 'base64');
-  if (k.length !== 32) throw new Error('ENC_KEY باید ۳۲ بایت (base64) باشد. با «npm run genkey» بسازید.');
+  const raw = String(process.env.ENC_KEY || '').trim();
+  // Accept both 32-byte hex keys (64 hex chars) and standard Base64 keys.
+  const k = /^[0-9a-f]{64}$/i.test(raw) ? Buffer.from(raw, 'hex') : Buffer.from(raw, 'base64');
+  if (k.length !== 32) throw new Error('ENC_KEY نامعتبر است؛ باید ۳۲ بایت به‌صورت ۶۴ رقم Hex یا Base64 باشد.');
   return k;
 }
 exports.encrypt = (plain) => {

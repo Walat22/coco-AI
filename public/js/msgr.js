@@ -1,5 +1,5 @@
 (function () {
-var S, me, cur = null, tab = 'chat', busy, reply = '';
+var S, me, cur = null, tab = 'chat', busy, reply = '', pollErrorShown = false, sending = false;
 var TICK = ' <i class="tk">✓</i>';
 var BOT = [['bug', '🛠 گزارش مشکل', 'مشکل را کامل بنویسید.'], ['tick', '✔️ درخواست تیک آبی', 'دلیل درخواست و معرفی خود را بنویسید.'], ['idea', '💡 پیشنهاد', 'پیشنهادتان را بنویسید.'], ['rep', '🚩 گزارش تخلف', 'نام کاربری فرد و شرح تخلف را بنویسید.']];
 var box = document.createElement('div'); box.id = 'mx'; document.body.appendChild(box);
@@ -9,16 +9,26 @@ function chat(id, name) { return S.c[id] || (S.c[id] = { n: name, m: [] }); }
 function load() { return api('GET', '/api/msgr/me').then(function (j) { var same = me && me.id === j.id; me = j; if (same && S) return; return idb().then(function (v) { S = v || { c: {} }; chat(0, 'پشتیبانی کوکو'); }); }); }
 function add(id, m) { m.at = m.at || Date.now(); S.c[id].m.push(m); }
 function poll() {
-  if (!me || !S || busy || !ME || ME.id !== me.id) return; busy = true;
+  if (!me || !S || busy || !window.ME || ME.id !== me.id) return;
+  busy = true;
   api('GET', '/api/msgr/inbox').then(function (j) {
-    if (!j.items.length) return;
+    if (!j.items || !j.items.length) { pollErrorShown = false; return; }
+    var received = [];
     j.items.forEach(function (x) {
-      var sup = x.dev && !me.admin, id = sup ? 0 : x.src;
-      var c = chat(id, x.username || 'کاربر ' + x.src); c.v = x.verified; c.u = (+c.u || 0) + 1; if (x.body.support) c.sup = 1;
-      add(id, { t: x.body.text, img: x.body.img, at: +new Date(x.created_at) });
+      var sup = x.dev && !me.admin, id = sup ? 0 : x.src, c = chat(id, x.username || 'کاربر ' + x.src);
+      c.v = x.verified; if (x.body && x.body.support) c.sup = 1;
+      if (!c.m.some(function (m) { return String(m.serverId || '') === String(x.id); })) {
+        add(id, { serverId: x.id, t: x.body && x.body.text || '', img: x.body && x.body.img || '', at: +new Date(x.created_at) });
+        c.u = (+c.u || 0) + 1;
+      }
+      received.push(x.id);
     });
-    return save().then(function () { return api('POST', '/api/msgr/ack', { ids: j.items.map(function (x) { return x.id; }) }); }).then(draw);
-  }).catch(function () { }).then(function () { busy = false; });
+    return save()
+      .then(function () { return api('POST', '/api/msgr/ack', { ids: received }); })
+      .then(function () { pollErrorShown = false; draw(); });
+  }).catch(function (e) {
+    if (!pollErrorShown) { toast('دریافت پیام ناموفق بود: ' + (e.message || 'خطای ارتباط')); pollErrorShown = true; }
+  }).then(function () { busy = false; });
 }
 var flt = 'all', query = '', emo = false;
 var P = { back: 'M9 5l7 7-7 7', chat: 'M4 5h16v11H10l-6 4z', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-8 16-8 16 0', gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4', flag: 'M5 21V4h13l-3 4 3 4H5', pen: 'M4 20l4-1L20 7l-3-3L5 16z', send: 'M20 12L4 4l3 8-3 8zM7 12h13', clip: 'M19 11l-8 8a5 5 0 01-7-7l9-9a3 3 0 015 5l-9 9a1 1 0 01-2-2l8-8', smile: 'M12 21a9 9 0 100-18 9 9 0 000 18zM8 14q4 4 8 0M9 9v1M15 9v1', more: 'M12 5v1M12 12v1M12 19v1', menu: 'M4 6h16M4 12h16M4 18h16' };
@@ -49,7 +59,7 @@ function room() {
   var h = head(av(cur) + '<span class="tx"><b>' + name(cur) + '</b><small>' + (+cur === 0 ? 'ربات پشتیبانی' : '@' + esc(c.n)) + '</small></span>', btn('back', ic('back')), btn('more', ic('more'))) + '<div class="msgs" id="mxm">';
   c.m.forEach(function (m, i) {
     var d = day(m.at); if (d !== prev) h += '<div class="dy">' + (prev = d) + '</div>';
-    h += '<div class="b' + (m.me ? ' me' : '') + '" data-mx="msg" data-v="' + i + '">' + (m.img ? '<img src="' + esc(m.img) + '">' : '') + esc(m.t || '') + '<small>' + hm(m.at) + (m.me ? ' ✓' : '') + '</small></div>';
+    h += '<div class="b' + (m.me ? ' me' : '') + '" data-mx="msg" data-v="' + i + '">' + (m.img ? '<button type="button" class="mx-photo" data-mx="photo" data-v="' + i + '" aria-label="نمایش تمام صفحه تصویر"><img src="' + esc(m.img) + '" alt="تصویر ارسال‌شده"></button>' : '') + esc(m.t || '') + '<small>' + hm(m.at) + (m.me ? ' ✓' : '') + '</small></div>';
     if (m.kb && i === c.m.length - 1) h += '<div class="kbd">' + BOT.map(function (b) { return btn('bot', b[1], b[0]); }).join('') + '</div>';
   });
   h += '</div>';
@@ -84,11 +94,37 @@ function extra(a, v) {
 function fail(e) { toast(e.message || 'خطا'); }
 function send(text, img) {
   var id = cur, sup = +id === 0, c = S.c[id];
+  if (sending) return;
   if (sup && me.admin) return toast('پیام کاربران در گفتگوهای جداگانه می‌آید');
   var t = (reply ? '↩ ' + reply.slice(0, 60) + '\n' : '') + text;
-  api('POST', '/api/msgr/send', { to: sup ? 0 : +id, text: sup && c.topic ? '[' + c.topic + ']\n' + t : t, img: img }).then(function () {
-    add(id, { me: 1, t: t, img: img }); reply = ''; c.topic = ''; var i = $('mxi'); if (i && !img) i.value = ''; return save().then(draw);
-  }).catch(fail);
+  if (!t.trim() && !img) return;
+  sending = true;
+  var button = box.querySelector('.mf .snd');
+  if (button) { button.classList.add('sending'); button.setAttribute('aria-busy', 'true'); }
+  api('POST', '/api/msgr/send', { to: sup ? 0 : +id, text: sup && c.topic ? '[' + c.topic + ']\n' + t : t, img: img }).then(function (result) {
+    add(id, { me: 1, serverId: result.message_id, t: t, img: img, delivery: 'sent' });
+    reply = ''; c.topic = ''; var i = $('mxi'); if (i && !img) i.value = '';
+    return save().then(draw);
+  }).catch(function (e) {
+    fail(e);
+  }).then(function () {
+    sending = false;
+    var b = box.querySelector('.mf .snd');
+    if (b) { b.classList.remove('sending'); b.removeAttribute('aria-busy'); }
+  });
+}
+function viewPhoto(src) {
+  if (!src) return;
+  var v = document.getElementById('mxviewer');
+  if (!v) { v = document.createElement('div'); v.id = 'mxviewer'; v.className = 'mxviewer'; document.body.appendChild(v); }
+  v.innerHTML = '<button type="button" class="mxv-close" aria-label="بستن" data-mx-view-close>×</button><img src="' + esc(src) + '" alt="تصویر تمام‌صفحه">';
+  v.classList.add('on');
+  document.body.classList.add('mx-view-open');
+}
+function closePhoto() {
+  var v = document.getElementById('mxviewer');
+  if (v) { v.classList.remove('on'); v.innerHTML = ''; }
+  document.body.classList.remove('mx-view-open');
 }
 function sheet(h) { $('sh').innerHTML = '<div class="mxs">' + h + btn('x', 'بستن') + '</div>'; $('sh').className = 'mxo'; }
 function shut() { $('sh').className = ''; $('sh').innerHTML = ''; }
@@ -98,7 +134,8 @@ function menu() { add(0, { t: 'سلام 👋 چه کمکی لازم دارید؟
 function act(a, v, el) {
   if (extra(a, v)) return;
   var c = cur === null ? null : S.c[cur], m = c && c.m[v];
-  if (a === 'x') shut();
+  if (a === 'photo') { if (m && m.img) viewPhoto(m.img); }
+  else if (a === 'x') shut();
   else if (a === 'close') box.className = '';
   else if (a === 'back') { cur = null; reply = ''; draw(); }
   else if (a === 'tab') { tab = 'chat'; draw(); }
@@ -123,12 +160,14 @@ function act(a, v, el) {
   else if (a === 'reports') api('GET', '/api/msgr/reports').then(function (j) { tab = 'rep'; draw(); $('mxl').innerHTML = j.items.map(function (x) { var u = x.about || x.src; return '<div class="b"><b dir="ltr">@' + esc(x.username || u) + '</b><span>' + esc(x.text) + '</span>' + btn('limit', 'محدود کردن', u) + '</div>'; }).join('') || '<p>گزارشی نیست</p>'; }, fail);
 }
 document.addEventListener('click', function (e) {
+  if (e.target.closest('[data-mx-view-close]') || e.target.id === 'mxviewer') { closePhoto(); return; }
   var el = e.target.closest('[data-mx]'); if (el) return act(el.getAttribute('data-mx'), el.getAttribute('data-v'), el);
   if (e.target.closest('[data-do="mrep"]')) report(null, 'پاسخ هوش مصنوعی: ' + e.target.closest('.m').querySelector('.t').textContent);
   if (e.target.closest('[data-do="msup"]')) open(true);
 });
 var g = go; go = function (m) { if ((m === 'msg' || m === 'sup') && ME) return open(m === 'sup'); box.className = ''; return g(m); };
-window.addEventListener('popstate', function () { box.className = ''; shut(); });
+window.addEventListener('popstate', function () { closePhoto(); box.className = ''; shut(); });
+document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePhoto(); });
 setInterval(function () { if (!document.hidden && box.className === 'on') poll(); }, 4000);
 setInterval(function () { if (!document.hidden && window.ME) { if (me && me.id === ME.id) poll(); else load().catch(function () { }); } }, 20000);
 })();
