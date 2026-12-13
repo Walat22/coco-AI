@@ -180,4 +180,13 @@ ALTER TABLE users ADD COLUMN IF NOT EXISTS blocked TEXT NOT NULL DEFAULT '';
 ALTER TABLE users ADD COLUMN IF NOT EXISTS verified BOOLEAN NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS mq(id SERIAL PRIMARY KEY, src INT REFERENCES users(id) ON DELETE CASCADE, dst INT REFERENCES users(id) ON DELETE CASCADE, body JSONB NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 CREATE INDEX IF NOT EXISTS mq_dst_id_idx ON mq(dst,id);
+-- رسید تحویل به‌ازای هر دستگاه؛ یک گوشی با تأیید پیام، صف گوشی دیگر را پاک نمی‌کند.
+CREATE TABLE IF NOT EXISTS mq_receipts(
+  message_id INT NOT NULL REFERENCES mq(id) ON DELETE CASCADE,
+  user_id INT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  device_id TEXT NOT NULL,
+  delivered_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY(message_id, device_id)
+);
+CREATE INDEX IF NOT EXISTS mq_receipts_user_device_idx ON mq_receipts(user_id, device_id, message_id);
 CREATE TABLE IF NOT EXISTS reports(id SERIAL PRIMARY KEY, src INT REFERENCES users(id) ON DELETE CASCADE, about INT, text TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());

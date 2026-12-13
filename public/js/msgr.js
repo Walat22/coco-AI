@@ -1,6 +1,13 @@
 (function () {
 var S, me, cur = null, tab = 'chat', busy, reply = '', pollErrorShown = false, sending = false;
 var TICK = ' <i class="tk">✓</i>';
+var deviceId = (function () {
+  try {
+    var k = 'coco_msg_device_v1', v = localStorage.getItem(k);
+    if (!v) { v = 'web-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14); localStorage.setItem(k, v); }
+    return v;
+  } catch (e) { return 'volatile-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 14); }
+})();
 var BOT = [['bug', '🛠 گزارش مشکل', 'مشکل را کامل بنویسید.'], ['tick', '✔️ درخواست تیک آبی', 'دلیل درخواست و معرفی خود را بنویسید.'], ['idea', '💡 پیشنهاد', 'پیشنهادتان را بنویسید.'], ['rep', '🚩 گزارش تخلف', 'نام کاربری فرد و شرح تخلف را بنویسید.']];
 var box = document.createElement('div'); box.id = 'mx'; document.body.appendChild(box);
 function idb(v) { return new Promise(function (ok, no) { var o = indexedDB.open('cocomsg' + me.id, 1); o.onupgradeneeded = function () { o.result.createObjectStore('s'); }; o.onerror = no; o.onsuccess = function () { var t = o.result.transaction('s', 'readwrite'), s = t.objectStore('s'), q = v ? s.put(v, 1) : s.get(1); t.oncomplete = function () { o.result.close(); ok(q.result); }; t.onerror = no; }; }); }
@@ -8,10 +15,23 @@ function save() { return idb(S); }
 function chat(id, name) { return S.c[id] || (S.c[id] = { n: name, m: [] }); }
 function load() { return api('GET', '/api/msgr/me').then(function (j) { var same = me && me.id === j.id; me = j; if (same && S) return; return idb().then(function (v) { S = v || { c: {} }; chat(0, 'پشتیبانی کوکو'); }); }); }
 function add(id, m) { m.at = m.at || Date.now(); S.c[id].m.push(m); }
+function openFromNotification(id) {
+  id = String(id || '');
+  if (!/^\d+$/.test(id) || !ME) return;
+  load().then(function () {
+    box.className = 'on'; tab = 'chat'; query = ''; cur = null; draw();
+    return poll();
+  }).then(function () {
+    if (!S.c[id]) chat(id, 'کاربر ' + id);
+    cur = id; draw(); save();
+    try { var u = new URL(location.href); u.searchParams.delete('open'); u.searchParams.delete('from'); history.replaceState({}, '', u.pathname + u.search + u.hash); } catch (e) {}
+  }).catch(fail);
+}
+window.addEventListener('coco:open-message', function (e) { openFromNotification(e.detail && e.detail.from); });
 function poll() {
-  if (!me || !S || busy || !window.ME || ME.id !== me.id) return;
+  if (!me || !S || busy || !window.ME || ME.id !== me.id) return Promise.resolve();
   busy = true;
-  api('GET', '/api/msgr/inbox').then(function (j) {
+  return api('GET', '/api/msgr/inbox?device_id=' + encodeURIComponent(deviceId)).then(function (j) {
     if (!j.items || !j.items.length) { pollErrorShown = false; return; }
     var received = [];
     j.items.forEach(function (x) {
@@ -24,7 +44,7 @@ function poll() {
       received.push(x.id);
     });
     return save()
-      .then(function () { return api('POST', '/api/msgr/ack', { ids: received }); })
+      .then(function () { return api('POST', '/api/msgr/ack', { ids: received, device_id: deviceId }); })
       .then(function () { pollErrorShown = false; draw(); });
   }).catch(function (e) {
     if (!pollErrorShown) { toast('دریافت پیام ناموفق بود: ' + (e.message || 'خطای ارتباط')); pollErrorShown = true; }
@@ -59,7 +79,7 @@ function room() {
   var h = head(av(cur) + '<span class="tx"><b>' + name(cur) + '</b><small>' + (+cur === 0 ? 'ربات پشتیبانی' : '@' + esc(c.n)) + '</small></span>', btn('back', ic('back')), btn('more', ic('more'))) + '<div class="msgs" id="mxm">';
   c.m.forEach(function (m, i) {
     var d = day(m.at); if (d !== prev) h += '<div class="dy">' + (prev = d) + '</div>';
-    h += '<div class="b' + (m.me ? ' me' : '') + '" data-mx="msg" data-v="' + i + '">' + (m.img ? '<button type="button" class="mx-photo" data-mx="photo" data-v="' + i + '" aria-label="نمایش تمام صفحه تصویر"><img src="' + esc(m.img) + '" alt="تصویر ارسال‌شده"></button>' : '') + esc(m.t || '') + '<small>' + hm(m.at) + (m.me ? ' ✓' : '') + '</small></div>';
+    h += '<div class="b' + (m.me ? ' me' : '') + '" data-mx="msg" data-v="' + i + '">' + (m.img ? '<button type="button" class="mx-photo" data-mx="photo" data-v="' + i + '" aria-label="نمایش تمام صفحه تصویر"><img src="' + esc(m.img) + '" alt="تصویر ارسال‌شده"></button>' : '') + esc(m.t || '') + '<small>' + hm(m.at) + (m.me ? (m.delivery === 'delivered' ? ' ✓✓' : ' ✓') : '') + '</small></div>';
     if (m.kb && i === c.m.length - 1) h += '<div class="kbd">' + BOT.map(function (b) { return btn('bot', b[1], b[0]); }).join('') + '</div>';
   });
   h += '</div>';
@@ -73,6 +93,19 @@ function draw() {
   var old = $('mxi'), val = old ? old.value : '', foc = old && document.activeElement === old;
   box.innerHTML = !me.username ? head('ساخت نام کاربری', btn('close', ic('back'))) + '<div class="ml"><p>دوستانتان با این نام شما را پیدا می‌کنند.</p><input id="mxu" dir="ltr" maxlength="20" placeholder="username">' + btn('setu', 'ادامه', '', 'go') + '</div>' : cur === null ? home() : room();
   var i = $('mxi'), m = $('mxm'); if (i) { i.value = val; if (foc) i.focus(); } if (m) m.scrollTop = m.scrollHeight; if (query) filter();
+}
+function syncDelivery() {
+  if (!me || !S || cur === null || !S.c[cur]) return;
+  var ids = S.c[cur].m.filter(function (m) { return m.me && m.serverId && m.delivery !== 'delivered'; }).slice(-50).map(function (m) { return m.serverId; });
+  if (!ids.length) return;
+  api('GET', '/api/msgr/status?ids=' + encodeURIComponent(ids.join(','))).then(function (j) {
+    var changed = false;
+    (j.items || []).forEach(function (x) {
+      var m = S.c[cur] && S.c[cur].m.find(function (v) { return String(v.serverId) === String(x.id); });
+      if (m && x.delivered && m.delivery !== 'delivered') { m.delivery = 'delivered'; changed = true; }
+    });
+    if (changed) save().then(draw);
+  }).catch(function () {});
 }
 function last(id) { var m = S.c[id].m; return m.length ? m[m.length - 1].at : 0; }
 document.addEventListener('input', function (e) { if (e.target.id === 'mxq') { query = e.target.value; filter(); } });
@@ -167,7 +200,23 @@ document.addEventListener('click', function (e) {
 });
 var g = go; go = function (m) { if ((m === 'msg' || m === 'sup') && ME) return open(m === 'sup'); box.className = ''; return g(m); };
 window.addEventListener('popstate', function () { closePhoto(); box.className = ''; shut(); });
-document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closePhoto(); });
-setInterval(function () { if (!document.hidden && box.className === 'on') poll(); }, 4000);
-setInterval(function () { if (!document.hidden && window.ME) { if (me && me.id === ME.id) poll(); else load().catch(function () { }); } }, 20000);
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') closePhoto();
+  if (e.key === 'Enter' && !e.shiftKey && e.target && e.target.id === 'mxi') { e.preventDefault(); var v = e.target.value.trim(); if (v) send(v); }
+});
+setInterval(function () { if (!document.hidden && box.className === 'on') { poll(); syncDelivery(); } }, 4000);
+var deepLinkHandled = false;
+setInterval(function () {
+  if (window.ME && !deepLinkHandled) {
+    try { var u = new URL(location.href), from = u.searchParams.get('from');
+      if (u.searchParams.get('open') === 'msgr' && from !== null) { deepLinkHandled = true; openFromNotification(from); }
+    } catch (e) {}
+  }
+}, 1000);
+setInterval(function () {
+  if (!document.hidden && window.ME) { if (me && me.id === ME.id) poll(); else load().catch(function () { }); }
+}, 20000);
+// پس از بازگشت از پس‌زمینه، دریافت صف فوراً از سر گرفته می‌شود.
+document.addEventListener('visibilitychange', function () { if (!document.hidden && window.ME) { if (me && me.id === ME.id) poll(); else load().then(poll).catch(function () {}); } });
+window.addEventListener('online', function () { if (window.ME && me && me.id === ME.id) poll(); });
 })();

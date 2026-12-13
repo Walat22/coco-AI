@@ -33,17 +33,55 @@ r.post('/msgr/send', gate, ah(async (q, res) => {
     'INSERT INTO mq(src,dst,body) VALUES($1,$2,$3) RETURNING id,created_at',
     [q.user.id, to, JSON.stringify({ text, img, support: b.to === 0 })]
   );
+  // اعلان فقط پس از ثبت موفق پیام در صف تحویل ساخته و ارسال می‌شود.
+  const preview = text.trim() ? text.trim().slice(0, 120) : '📷 یک تصویر برای شما فرستاده شد';
+  try {
+    await db.q(
+      'INSERT INTO notifications(user_id,title,body) VALUES($1,$2,$3)',
+      [to, 'پیام جدید از @' + String(q.user.username || 'کاربر'), preview]
+    );
+  } catch (e) { console.warn('ثبت اعلان پیام ناموفق بود:', e.message); }
+  const push = require('../push');
+  push.send(to, {
+    title: 'پیام جدید از @' + String(q.user.username || 'کاربر'),
+    body: preview,
+    url: '/?open=msgr&from=' + encodeURIComponent(String(q.user.is_admin ? 0 : q.user.id))
+  }).catch((e) => console.warn('ارسال اعلان پیام ناموفق بود:', e.message));
   res.json({ ok: true, message_id: saved.id, created_at: saved.created_at });
 }));
-r.get('/msgr/inbox', ah(async (q, res) => res.json({
-  items: await all(
-    'SELECT m.id,m.src,m.body,m.created_at,u.username,u.verified,(u.email=$2) AS dev FROM mq m JOIN users u ON u.id=m.src WHERE m.dst=$1 ORDER BY m.id ASC LIMIT 50',
-    [q.user.id, A.adminEmail()]
-  )
-})));
+r.get('/msgr/inbox', ah(async (q, res) => {
+  const device = String(q.query.device_id || ('legacy:' + q.user.id)).slice(0, 80);
+  const items = await all(
+    `SELECT m.id,m.src,m.body,m.created_at,u.username,u.verified,(u.email=$2) AS dev
+       FROM mq m JOIN users u ON u.id=m.src
+      WHERE m.dst=$1 AND NOT EXISTS (
+        SELECT 1 FROM mq_receipts r WHERE r.message_id=m.id AND r.user_id=$1 AND r.device_id=$3
+      ) ORDER BY m.id ASC LIMIT 50`,
+    [q.user.id, A.adminEmail(), device]
+  );
+  res.json({ items });
+}));
+r.get('/msgr/status', ah(async (q, res) => {
+  const ids = String(q.query.ids || '').split(',').map(Number).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 50);
+  if (!ids.length) return res.json({ items: [] });
+  const items = await all(
+    `SELECT m.id,(COUNT(r.message_id)>0) AS delivered
+       FROM mq m LEFT JOIN mq_receipts r ON r.message_id=m.id
+      WHERE m.src=$1 AND m.id=ANY($2::int[]) GROUP BY m.id`,
+    [q.user.id, ids]
+  );
+  res.json({ items });
+}));
 r.post('/msgr/ack', ah(async (q, res) => {
   const ids = [].concat((q.body && q.body.ids) || []).map(Number).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 100);
-  if (ids.length) await db.q('DELETE FROM mq WHERE dst=$1 AND id=ANY($2::int[])', [q.user.id, ids]);
+  const device = String(q.body && q.body.device_id || '').slice(0, 80);
+  if (!/^[a-zA-Z0-9:_-]{8,80}$/.test(device)) return res.status(400).json({ error: 'شناسه دستگاه معتبر نیست' });
+  if (ids.length) await db.q(
+    `INSERT INTO mq_receipts(message_id,user_id,device_id)
+     SELECT m.id,$1,$3 FROM mq m WHERE m.dst=$1 AND m.id=ANY($2::int[])
+     ON CONFLICT(message_id,device_id) DO NOTHING`,
+    [q.user.id, ids, device]
+  );
   res.json({ ok: true, acknowledged: ids.length });
 }));
 r.post('/msgr/report', ah(async (q, res) => {

@@ -9,6 +9,7 @@ self.addEventListener('push', function (e) {
 self.addEventListener('notificationclick', function (e) {
   e.notification.close();
   var u = (e.notification.data && e.notification.data.url) || '/';
+  try { var parsed = new URL(u, self.location.origin); if (parsed.origin !== self.location.origin) u = '/'; else u = parsed.pathname + parsed.search + parsed.hash; } catch (x) { u = '/'; }
   e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(function (l) {
     for (var i = 0; i < l.length; i++) { if ('focus' in l[i]) { var c = l[i]; return ('navigate' in c ? c.navigate(u) : Promise.resolve(c)).then(function (x) { return x.focus(); }); } }
     return self.clients.openWindow(u);
