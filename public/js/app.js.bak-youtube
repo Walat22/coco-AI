@@ -85,7 +85,7 @@ function refresh() {
   });
 }
 var GLOGO = '<svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>';
-function afterLogin() { return refresh().then(function () { drawer(); home(); go(ME && ME.profile_done ? 'home' : 'acc'); if (window.CocoAndroid && window.CocoAndroid.postMessage) { try { window.CocoAndroid.postMessage('syncPushToken'); } catch (e) { } } }); }
+function afterLogin() { return refresh().then(function () { drawer(); home(); go(ME && ME.profile_done ? 'home' : 'acc'); }); }
 function inWebView() { var u = navigator.userAgent; return /Android/.test(u) && (/; wv\)/.test(u) || /Version\/\d+\.\d+/.test(u)); }
 // دکمه Google: داخل WebView/مرورگر داخلی، Chrome باز می‌شود و نتیجه با شناسه یک‌بارمصرف به برنامه برمی‌گردد
 function googleLogin() {
@@ -106,12 +106,7 @@ function emailAuth(kind) {
   if (!e || !p) { toast('ایمیل و رمز عبور را وارد کنید'); return; }
   api('POST', '/api/auth/' + kind, { email: e, password: p }).then(afterLogin).catch(function (x) { toast(x.message); });
 }
-function logoutNow() { api('POST', '/api/auth/logout', {}).then(function () { ME = null; MODELS = []; drawer(); go('acc'); }); }
-window.cocoFinishLogout = logoutNow;
-function logout() {
-  if (window.CocoAndroid && window.CocoAndroid.postMessage) { try { window.CocoAndroid.postMessage('unregisterPushToken'); return; } catch (e) { } }
-  logoutNow();
-}
+function logout() { api('POST', '/api/auth/logout', {}).then(function () { ME = null; MODELS = []; drawer(); go('acc'); }); }
 
 /* ---------- کارت‌ها و وضعیت واقعی قابلیت‌ها ---------- */
 var TP = { 'پرسش و پاسخ تخصصی': 'به‌عنوان متخصص، به سؤال زیر دقیق و مستند پاسخ بده:', 'تولید مقاله': 'یک مقاله کامل و ساختاریافته فارسی درباره موضوع زیر بنویس:', 'تولید داستان': 'یک داستان خلاقانه فارسی با موضوع زیر بنویس:', 'تولید شعر': 'یک شعر فارسی با موضوع زیر بسرای:', 'متن تبلیغاتی': 'یک متن تبلیغاتی جذاب فارسی برای زیر بنویس:', 'ترجمه متون': 'متن زیر را ترجمه کن (فارسی به انگلیسی، و غیر آن به فارسی):', 'خلاصه‌سازی': 'متن زیر را مختصر و دقیق خلاصه کن:', 'بازنویسی': 'متن زیر را روان‌تر بازنویسی کن بدون تغییر معنی:', 'اصلاح گرامر': 'غلط‌های نگارشی و گرامری متن زیر را اصلاح کن و تغییرات را توضیح بده:', 'برنامه‌نویسی': 'کد درخواستی زیر را بنویس و کوتاه توضیح بده:', 'رفع خطای کد': 'خطای کد زیر را پیدا کن، علت را بگو و نسخه اصلاح‌شده بده:', 'تحلیل فایل متنی': 'متن/فایل زیر را تحلیل کن و نکات مهم را استخراج کن:', 'دستیار تحقیقاتی': 'درباره موضوع زیر یک گزارش پژوهشی منظم بنویس (بدون ادعای دسترسی به اینترنت):', 'تحلیل داده': 'داده‌های زیر را تحلیل کن و الگوها و نتیجه‌گیری را بنویس:', 'تولید جدول': 'اطلاعات زیر را در قالب جدول مرتب ارائه کن:', 'دستیار آموزشی': 'موضوع زیر را گام‌به‌گام و ساده آموزش بده:', 'حل مسئله ریاضی': 'مسئله زیر را گام‌به‌گام حل کن:', 'دستیار برنامه‌نویسی': 'به‌عنوان همکار برنامه‌نویس به درخواست زیر کمک کن:', 'تحلیل اسناد': 'سند زیر را بررسی کن و نکات کلیدی و ریسک‌ها را فهرست کن:', 'دستیار شخصی': 'به‌عنوان دستیار شخصی به درخواست زیر کمک کن:' };
@@ -149,28 +144,6 @@ home = function () {
 };
 
 /* ---------- چت ---------- */
-function renderMessageAttachments(node, attachments) {
-  if (!node || !attachments || !attachments.length) return;
-  var wrap = document.createElement('div'); wrap.className = 'message-media';
-  attachments.forEach(function (a) {
-    if (!a || !a.id) return;
-    var url = '/api/media/' + encodeURIComponent(a.id), item = document.createElement('div');
-    item.className = 'message-media-item';
-    if (a.kind === 'image') {
-      var im = document.createElement('img'); im.src = url; im.alt = a.name || 'تصویر'; im.loading = 'lazy'; im.onerror = function () { im.replaceWith(document.createTextNode('نمایش این تصویر در این دستگاه ممکن نیست.')); };
-      im.addEventListener('click', function () { fsToggle(item); }); item.appendChild(im);
-    } else if (a.kind === 'video') {
-      var vd = document.createElement('video'); vd.src = url; vd.controls = true; vd.playsInline = true; vd.preload = 'metadata'; vd.onerror = function () { vd.replaceWith(document.createTextNode('این فرمت ویدئو در WebView دستگاه پشتیبانی نمی‌شود.')); }; item.appendChild(vd);
-    } else if (a.kind === 'audio') {
-      var au = document.createElement('audio'); au.src = url; au.controls = true; au.preload = 'metadata'; au.onerror = function () { au.replaceWith(document.createTextNode('این فرمت صوتی در WebView دستگاه پشتیبانی نمی‌شود.')); }; item.appendChild(au);
-    } else {
-      var link = document.createElement('a'); link.href = url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'مشاهده PDF: ' + (a.name || 'فایل PDF'); item.appendChild(link);
-    }
-    var cap = document.createElement('small'); cap.textContent = (a.name || 'پیوست') + ' · ' + (a.size ? (a.size / 1048576).toFixed(2) + ' MB' : ''); item.appendChild(cap);
-    wrap.appendChild(item);
-  });
-  if (wrap.children.length) node.appendChild(wrap);
-}
 function addMsg(role, text, id) {
   var box = $('msgs'), e = box.querySelector('.empty'); if (e) box.removeChild(e);
   var m = document.createElement('div'); m.className = 'm ' + role; if (id) m.setAttribute('data-id', id);
@@ -188,7 +161,7 @@ function loadMsgs() {
   var box = $('msgs');
   if (!CH.id) { box.innerHTML = '<div class="empty">گفت‌وگو را شروع کنید.<br>پاسخ‌ها به‌صورت زنده (Streaming) نمایش داده می‌شوند.</div>'; return; }
   api('GET', '/api/chats/' + CH.id + '/messages').then(function (j) {
-    box.innerHTML = ''; (j.messages || []).forEach(function (x) { var r = x.role === 'user' ? 'u' : 'a'; var msg = addMsg(r, x.content, x.id); renderMessageAttachments(msg, x.attachments || []); addActs(msg, r); });
+    box.innerHTML = ''; (j.messages || []).forEach(function (x) { var r = x.role === 'user' ? 'u' : 'a'; addActs(addMsg(r, x.content, x.id), r); });
   }).catch(function (e) { toast(e.message); });
 }
 function drawChat() {
@@ -200,45 +173,21 @@ function drawChat() {
     hd = '<div class="box bar"><div class="bt"><b>' + esc(sc.name) + '</b><span class="pill">مدل: خودکار</span>' + nb + '</div>' + g + '<div class="pair" style="margin-top:6px"><button class="sm" data-b data-c="#ff9a3c" data-do="edures" data-v="video">ویدئوهای آموزشی</button><button class="sm" data-b data-c="#2ec4b6" data-do="edures" data-v="podcast">پادکست‌ها</button><button class="sm" data-b data-c="#4c8dff" data-do="edures" data-v="pdf">جزوه‌ها (PDF)</button></div></div>';
   } else hd = '<div class="box bar"><div class="bt">' + mp('text', 'cm', 'chat') + nb + '</div></div>';
   $('p-chat').innerHTML = hd + (mo.length ? '' : '<div class="note">هیچ مدل متنی فعال نیست: «در انتظار اتصال سرویس». توسعه‌دهنده باید از پنل مدیریت کلید را آزمایش و مدل‌ها را دریافت کند.</div>') +
-    '<div id="msgs"></div><div class="upload-meter" id="upload-meter" hidden><div class="upload-track"><i id="upload-fill"></i></div><small id="upload-label">در حال ارسال فایل...</small></div><div class="inp"><button class="ib" data-b data-c="#2ec4b6" data-do="attach" aria-label="پیوست">' + ic('clip') + '</button>' + (SEARCH ? '<button class="ib' + (WEB ? ' wb' : '') + '" id="wbtn" data-b data-c="#4c8dff" data-do="web" aria-label="جستجوی اینترنت">' + ic('globe') + '</button>' : '') + '<textarea id="ci" placeholder="' + (EDU.on ? 'درس یا سؤال خود را بنویسید' : 'پیام خود را بنویسید') + '"></textarea><button class="ib" data-b data-c="#6c5cff" data-do="send" aria-label="ارسال" style="background:var(--pr);color:#fff">' + ic('send') + '</button></div>';
+    '<div id="msgs"></div><div class="inp"><button class="ib" data-b data-c="#2ec4b6" data-do="attach" aria-label="پیوست">' + ic('clip') + '</button>' + (SEARCH ? '<button class="ib' + (WEB ? ' wb' : '') + '" id="wbtn" data-b data-c="#4c8dff" data-do="web" aria-label="جستجوی اینترنت">' + ic('globe') + '</button>' : '') + '<textarea id="ci" placeholder="' + (EDU.on ? 'درس یا سؤال خود را بنویسید' : 'پیام خود را بنویسید') + '"></textarea><button class="ib" data-b data-c="#6c5cff" data-do="send" aria-label="ارسال" style="background:var(--pr);color:#fff">' + ic('send') + '</button></div>';
   loadMsgs();
 }
 chat = function () { loadModels(drawChat); };
-function sse(payload, on, onProgress) {
-  return new Promise(function (resolve, reject) {
-    var xhr = new XMLHttpRequest(), seen = 0, buf = '', failed = false;
-    function feed(t) {
-      buf += t;
-      var p;
-      while ((p = buf.indexOf('\n\n')) > -1) {
-        var ev = buf.slice(0, p); buf = buf.slice(p + 2);
-        if (ev.indexOf('data: ') === 0) { try { on(JSON.parse(ev.slice(6))); } catch (e) { } }
-      }
-    }
-    xhr.open('POST', '/api/chat', true);
-    xhr.withCredentials = true;
-    xhr.setRequestHeader('Content-Type', 'application/json');
-    xhr.upload.onprogress = function (e) {
-      if (onProgress && e.lengthComputable) onProgress(Math.round(e.loaded / e.total * 100), e.loaded, e.total);
-      else if (onProgress) onProgress(null, e.loaded, e.total || 0);
-    };
-    xhr.onprogress = function () {
-      var t = xhr.responseText.slice(seen); seen = xhr.responseText.length; feed(t);
-    };
-    xhr.onerror = function () { if (!failed) { failed = true; reject(new Error('اتصال به سرور برقرار نشد')); } };
-    xhr.onload = function () {
-      if (failed) return;
-      var rest = xhr.responseText.slice(seen); if (rest) feed(rest);
-      if (xhr.status < 200 || xhr.status >= 300) {
-        var j = {}; try { j = JSON.parse(xhr.responseText); } catch (e) { }
-        var er = new Error(j.error || ('خطا ' + xhr.status)); er.refresh = j.refresh; reject(er); return;
-      }
-      resolve();
-    };
-    xhr.send(JSON.stringify(payload));
+function sse(payload, on) {
+  var buf = '';
+  function feed(t) { buf += t; var p; while ((p = buf.indexOf('\n\n')) > -1) { var ev = buf.slice(0, p); buf = buf.slice(p + 2); if (ev.indexOf('data: ') === 0) { try { on(JSON.parse(ev.slice(6))); } catch (e) { } } } }
+  return fetch('/api/chat', { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }).then(function (r) {
+    if (!r.ok) return r.json().catch(function () { return {}; }).then(function (j) { var er = new Error(j.error || ('خطا ' + r.status)); er.refresh = j.refresh; throw er; });
+    if (!r.body || !r.body.getReader) return r.text().then(feed);
+    var rd = r.body.getReader(), dec = window.TextDecoder ? new TextDecoder() : null;
+    function pump() { return rd.read().then(function (x) { if (x.done) return; feed(dec ? dec.decode(x.value, { stream: true }) : String.fromCharCode.apply(null, x.value)); return pump(); }); }
+    return pump();
   });
 }
-
 function sendChat() {
   if (CH.busy) return;
   var ta = $('ci'), mid = EDU.on ? '0' : getPick('cm'), txt = ta.value.trim();
@@ -257,7 +206,7 @@ function sendChat() {
   function paint() { tm = null; renderMd(out, raw, false); var b = $('msgs'); b.scrollTop = b.scrollHeight; }
   sse(p, function (o) {
     if (o.chat_id) CH.id = o.chat_id;
-    if (o.user_msg_id) um.setAttribute('data-id', o.user_msg_id); if (o.attachments) renderMessageAttachments(um, o.attachments);
+    if (o.user_msg_id) um.setAttribute('data-id', o.user_msg_id);
     if (o.cands) cands = o.cands;
     if (o.sources) srcs = o.sources;
     if (o.images) imgs = o.images;
@@ -265,17 +214,11 @@ function sendChat() {
     if (o.truncated) trunc = true;
     if (o.error) ferr = o.error;
     if (o.assistant_msg_id) am.setAttribute('data-id', o.assistant_msg_id);
-  }, function (pct) {
-    var meter = $('upload-meter'), fill = $('upload-fill'), label = $('upload-label');
-    if (!meter) return;
-    meter.hidden = false;
-    if (pct !== null && fill) fill.style.width = pct + '%';
-    if (label) label.textContent = pct === null ? 'در حال ارسال فایل...' : 'ارسال پیوست: ' + pct + '٪';
   }).catch(function (e) {
     ferr = e.message;
     if (e.refresh) loadModels(function () { delete PICK.cm; var s2 = $('cm'); if (s2) s2.outerHTML = mp('text', 'cm', 'chat'); });
   }).then(function () {
-    CH.busy = false; if (tm) clearTimeout(tm); var umeter = $('upload-meter'); if (umeter) umeter.hidden = true;
+    CH.busy = false; if (tm) clearTimeout(tm);
     if (raw) { renderMd(out, raw, true); am.setAttribute('data-raw', raw); resolveMedia(out, cands, imgs); extras(am, srcs, trunc || !!ferr, ferr); }
     else if (ferr) { am.className = 'm e'; out.textContent = ferr; }
     else if (am.parentNode) am.parentNode.removeChild(am);
@@ -298,7 +241,7 @@ function readTextFile(f, done) {
 /* ---------- صفحه قابلیت‌ها ---------- */
 function head(i, k) {
   var f = CT[i].f[k];
-  return '<button class="sm page-back" data-do="backpage">‹ بازگشت</button><div class="box"><div style="display:flex;align-items:center"><span class="ic" style="width:44px;height:44px;border-radius:13px;display:flex;align-items:center;justify-content:center;color:#fff;margin-left:12px;background:' + CT[i].c + '">' + ic(f[2]) + '</span><div><b>' + f[0] + '</b><br><small style="color:var(--mu)">' + f[1] + '</small></div></div></div>';
+  return '<div class="box"><div style="display:flex;align-items:center"><span class="ic" style="width:44px;height:44px;border-radius:13px;display:flex;align-items:center;justify-content:center;color:#fff;margin-left:12px;background:' + CT[i].c + '">' + ic(f[2]) + '</span><div><b>' + f[0] + '</b><br><small style="color:var(--mu)">' + f[1] + '</small></div></div></div>';
 }
 var CUR = null;
 function drawFeat(i, k) {
@@ -436,7 +379,7 @@ acc = function () {
   el.innerHTML = '<div class="box"><h3>پروفایل</h3><table class="tbl"><tr><td>ایمیل</td><td dir="ltr">' + esc(ME.email) + '</td></tr><tr><td>نام</td><td>' + esc(ME.name) + '</td></tr><tr><td>شناسه کاربری</td><td dir="ltr">' + esc(ME.username) + '</td></tr><tr><td>تاریخ تولد</td><td>' + fdate(ME.birth_date) + '</td></tr><tr><td>تاریخ عضویت</td><td>' + fdate(ME.created_at) + '</td></tr><tr><td>نوع دسترسی</td><td>' + (ME.is_admin ? 'مدیر' : 'رایگان') + '</td></tr></table></div>' +
     '<div class="note" style="margin-bottom:10px">تمام امکانات کوکو برای همه کاربران رایگان است.</div><button class="btn g" style="margin-bottom:10px" data-b data-c="#6c5cff" data-act="set">تنظیمات</button><button class="btn g" data-b data-c="#ff5c8a" data-do="logout">خروج</button>';
  };
-function infoPage(t, h) { $('p-info').innerHTML = '<button class="sm page-back" data-do="backpage">‹ بازگشت</button><div class="box"><h3>' + t + '</h3>' + h + '</div>'; show('info'); }
+function infoPage(t, h) { $('p-info').innerHTML = '<div class="box"><h3>' + t + '</h3>' + h + '</div>'; show('info'); }
 function modelsPage() {
   var ks = { text: 'متنی', image: 'تصویری', video: 'ویدئویی', audio: 'صوتی' }, h = '';
   Object.keys(ks).forEach(function (k) {
@@ -488,20 +431,7 @@ function fsToggle(w) { if (document.fullscreenElement || document.webkitFullscre
 function playIn(el, u, auto) {
   el.innerHTML = ''; var e = embedOf(u), x, w = document.createElement('div'); w.className = 'pw';
   if (!e) { x = document.createElement('a'); x.href = u; x.target = '_blank'; x.rel = 'noopener noreferrer'; x.textContent = 'باز کردن لینک پخش'; x.className = 'sm'; el.appendChild(x); return; }
-  if (e.t === 'f') {
-    x = document.createElement('iframe');
-    var isYT = /youtube/.test(e.src);
-    x.src = e.src + (auto && isYT ? '&autoplay=1' : '');
-    x.className = 'ifr';
-    x.setAttribute('allow', 'fullscreen; autoplay; encrypted-media; picture-in-picture');
-    x.setAttribute('allowfullscreen', '');
-    if (isYT) {
-      x.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
-    } else {
-      x.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
-    }
-    if (e.h) x.style.height = e.h + 'px';
-  }
+  if (e.t === 'f') { x = document.createElement('iframe'); x.src = e.src + (auto && /youtube/.test(e.src) ? '&autoplay=1' : ''); x.className = 'ifr'; x.setAttribute('allow', 'fullscreen; autoplay'); x.setAttribute('allowfullscreen', ''); x.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation'); if (e.h) x.style.height = e.h + 'px'; }
   else { x = document.createElement(e.t === 'v' ? 'video' : 'audio'); x.controls = true; x.preload = 'none'; x.setAttribute('controlsList', 'nodownload'); x.setAttribute('playsinline', ''); if (e.t === 'v') x.disablePictureInPicture = true; x.oncontextmenu = function () { return false; }; x.className = e.t === 'v' ? 'vid' : 'aud'; x.src = e.src; }
   w.appendChild(x);
   if (e.t !== 'a') {
@@ -643,37 +573,8 @@ function resPage(kind) {
 /* ---------- اعلان‌ها، پشتیبانی، تنظیمات، حالت سبک ---------- */
 function urlB64(b) { var p = '', k = (4 - b.length % 4) % 4, i; for (i = 0; i < k; i++) p += '='; var r = atob((b + p).replace(/-/g, '+').replace(/_/g, '/')), o = new Uint8Array(r.length); for (i = 0; i < r.length; i++) o[i] = r.charCodeAt(i); return o; }
 function pushOk() { return 'serviceWorker' in navigator && 'PushManager' in window && window.Notification; }
-window.cocoRegisterFcmToken = function (token) {
-  if (!ME) return Promise.reject(new Error('ابتدا کاربر باید وارد حساب شود'));
-  if (typeof token !== 'string' || token.length < 40 || token.length > 4096) return Promise.reject(new Error('توکن دستگاه معتبر نیست'));
-  return api('POST', '/api/push/fcm-token', { token: token, platform: 'android' });
-};
-window.cocoRemoveFcmToken = function (token) {
-  if (!ME || typeof token !== 'string') return Promise.resolve();
-  return api('DELETE', '/api/push/fcm-token', { token: token }).catch(function () {}).then(function () { logoutNow(); });
-};
-window.cocoDisableFcmToken = function (token) {
-  if (!ME || typeof token !== 'string') return Promise.resolve();
-  return api('DELETE', '/api/push/fcm-token', { token: token }).then(function () { settingsPage(); });
-};
-function pushOff() {
-  var native = false;
-  if (window.CocoAndroid && window.CocoAndroid.postMessage) {
-    try { window.CocoAndroid.postMessage('disablePushToken'); native = true; } catch (e) { }
-  }
-  var webTask = Promise.resolve();
-  if (pushOk()) webTask = navigator.serviceWorker.getRegistration('/').then(function (reg) {
-    return reg && reg.pushManager ? reg.pushManager.getSubscription() : null;
-  }).then(function (sub) {
-    if (!sub) return;
-    return api('POST', '/api/push/unsubscribe', { endpoint: sub.endpoint })
-      .then(function () { return sub.unsubscribe(); });
-  });
-  webTask.then(function () { toast(native ? 'درخواست غیرفعال‌سازی اعلان‌ها ارسال شد' : 'اعلان‌های وب غیرفعال شدند'); settingsPage(); })
-    .catch(function (e) { toast(e.message || 'غیرفعال‌سازی اعلان‌ها ناموفق بود'); });
-}
 function pushSub(ask) {
-  if (!pushOk()) { if (ask) toast('این WebView از Web Push پشتیبانی نمی‌کند. برای اعلان بومی باید برنامه Android با Firebase Cloud Messaging توکن دستگاه را به window.cocoRegisterFcmToken ارسال کند. اطلاعیه‌ها از زنگوله هم قابل دیدن است.'); return Promise.resolve(); }
+  if (!pushOk()) { if (ask) toast('این نسخه برنامه (WebView) اعلان Push ندارد. در Chrome از منو «Install app / افزودن به صفحه اصلی» را بزنید یا نسخه TWA بسازید. اطلاعیه‌ها از زنگوله هم قابل دیدن است.'); return Promise.resolve(); }
   return api('GET', '/api/push/key').then(function (k) {
     if (!k.key) { if (ask) toast('سرور هنوز اعلان Push را آماده نکرده؛ چند ثانیه بعد دوباره امتحان کنید'); return; }
     var perm = Notification.permission === 'granted' ? Promise.resolve('granted') : (ask ? Notification.requestPermission() : Promise.resolve('default'));
@@ -709,7 +610,7 @@ function loadTix() {
 function isLite() { return document.body.className.indexOf('lite') > -1; }
 function applyLite(on) { var c = document.body.className.replace(/\s*\blite\b/g, ''); document.body.className = on ? c + ' lite' : c; }
 function settingsPage() {
-  infoPage('تنظیمات', '<p style="color:var(--mu);font-size:12.5px;line-height:22px;margin-bottom:10px">زبان پیش‌فرض: فارسی (راست‌چین). زبان‌های دیگر در نسخه بعد.</p><button class="btn g" style="margin-bottom:10px" data-b data-c="#ffb020" data-act="theme">تغییر حالت تیره / روشن</button><button class="btn g" style="margin-bottom:10px" data-b data-c="#2ec4b6" data-do="lite" id="litebtn">حالت سبک (گوشی‌های ضعیف): ' + (isLite() ? 'روشن' : 'خاموش') + '</button><div id="push-state" class="note">در حال بررسی وضعیت اعلان‌ها...</div><button class="btn g" data-b data-c="#4c8dff" data-do="pushon">فعال‌سازی اعلان وب</button>'); api('GET', '/api/push/status').then(function (j) { var e = $("push-state"); if (e) e.textContent = pushOk() ? (j.web_push ? 'اعلان وب قابل استفاده است؛ اجازه مرورگر و ثبت اشتراک لازم است.' : 'سرویس Web Push روی سرور آماده نیست.') : (j.native_fcm ? 'سرور FCM پیکربندی شده؛ اپ Android باید توکن دستگاه را ثبت کند.' : 'اعلان بومی WebView هنوز به اتصال Firebase در پروژه Android نیاز دارد.'); }).catch(function () {});
+  infoPage('تنظیمات', '<p style="color:var(--mu);font-size:12.5px;line-height:22px;margin-bottom:10px">زبان پیش‌فرض: فارسی (راست‌چین). زبان‌های دیگر در نسخه بعد.</p><button class="btn g" style="margin-bottom:10px" data-b data-c="#ffb020" data-act="theme">تغییر حالت تیره / روشن</button><button class="btn g" style="margin-bottom:10px" data-b data-c="#2ec4b6" data-do="lite" id="litebtn">حالت سبک (گوشی‌های ضعیف): ' + (isLite() ? 'روشن' : 'خاموش') + '</button><button class="btn g" data-b data-c="#4c8dff" data-do="pushon">فعال‌سازی اعلان‌ها</button>');
 }
 
 /* ---------- تم‌های مناسبتی متحرک ---------- */
@@ -781,32 +682,6 @@ function seasonBanner() {
 }
 var _show = show;
 show = function (p) { _show(p); document.body.className = document.body.className.replace(/\s*\bon-chat\b/, '') + (p === 'chat' ? ' on-chat' : ''); };
-var COCO_NAV_BACK = false, _showWithHistory = show;
-show = function (p) {
-  var previousPage = hist.length ? hist[hist.length - 1] : null;
-  _showWithHistory(p);
-  if (!COCO_NAV_BACK && previousPage !== p && window.history && window.history.pushState) {
-    try { window.history.pushState({ coco: true, page: p }, '', '#' + p); } catch (e) { }
-  }
-};
-function cocoBack() {
-  if (document.body.className.indexOf(' open') > -1) { document.body.className = document.body.className.replace(' open', ''); return; }
-  if (window.history && hist.length > 1) window.history.back();
-  else if (hist.length > 1) { hist.pop(); go(hist[hist.length - 1]); }
-  else go('home');
-}
-window.addEventListener('popstate', function () {
-  if (document.body.className.indexOf(' open') > -1) { document.body.className = document.body.className.replace(' open', ''); return; }
-  if (hist.length > 1) {
-    hist.pop();
-    var target = hist[hist.length - 1];
-    COCO_NAV_BACK = true;
-    try { go(target); } finally { COCO_NAV_BACK = false; }
-  } else {
-    try { window.history.pushState({ coco: true, page: 'home' }, '', '#home'); } catch (e) { }
-    toast('برای خروج دوباره بازگشت را بزنید');
-  }
-});
 var _go = go;
 go = function (m) {
   document.body.className = document.body.className.replace(' open', '');
@@ -835,7 +710,6 @@ document.addEventListener('click', function (e) {
   var b = e.target.closest ? e.target.closest('[data-do]') : null; if (!b) return;
   var d = b.getAttribute('data-do'), id = b.getAttribute('data-id');
   if (d === 'send') sendChat();
-  else if (d === 'backpage') cocoBack();
   else if (d === 'newchat') { CH.id = null; CH.editFrom = null; loadMsgs(); }
   else if (d === 'copy') { var cm = b.closest('.m'); copyText(cm.getAttribute('data-raw') || cm.querySelector('.t').textContent); }
   else if (d === 'edit') startEdit(b.closest('.m'));
@@ -867,8 +741,6 @@ document.addEventListener('click', function (e) {
   else if (d === 'web') { WEB = !WEB; b.className = WEB ? 'ib wb' : 'ib'; toast(WEB ? 'جستجوی اینترنت برای پیام بعدی فعال شد' : 'جستجوی اینترنت خاموش شد'); }
   else if (d === 'lite') { applyLite(!isLite()); try { localStorage.setItem('nxl', isLite() ? '1' : '0'); } catch (e) { } applySeason(); $('litebtn').textContent = 'حالت سبک (گوشی‌های ضعیف): ' + (isLite() ? 'روشن' : 'خاموش'); }
   else if (d === 'pushon') pushSub(true);
-  else if (d === 'pushnative') { if (window.CocoAndroid && window.CocoAndroid.postMessage) window.CocoAndroid.postMessage('syncPushToken'); else toast('اتصال FCM اندروید آماده نیست'); }
-  else if (d === 'pushoff') pushOff();
   else if (d === 'supsend') api('POST', '/api/support', { subject: $('ss').value, body: $('sb').value }).then(function () { toast('برای پشتیبانی ارسال شد'); $('ss').value = ''; $('sb').value = ''; loadTix(); }).catch(function (x) { toast(x.message); });
   else if (d === 'mpopen') openSheet(b.getAttribute('data-kind'), b.id);
   else if (d === 'mppick') { var pid = b.getAttribute('data-pid'), mm = mById(id); PICK[pid] = +id; if (mm && $(pid)) $(pid).outerHTML = mp(mm.kind, pid, ROLEF[pid] || null, !!ROLEF[pid]); $('sh').className = ''; $('sh').innerHTML = ''; }
@@ -938,7 +810,6 @@ new MutationObserver(applyTheme).observe(document.body, { attributes: true, attr
     applySeason(); drawer(); home(); svc();
     pollNtf(); setInterval(function () { if (!document.hidden) pollNtf(); }, 90000);
     if (ME && pushOk() && Notification.permission === 'granted') pushSub(false);
-    if (ME && window.CocoAndroid && window.CocoAndroid.postMessage) { try { window.CocoAndroid.postMessage('syncPushToken'); } catch (e) { } }
     go(!ME ? 'acc' : (!ME.profile_done ? 'acc' : 'home'));
   });
 })();

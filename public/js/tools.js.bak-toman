@@ -199,85 +199,74 @@ var FX = { tab: 'crypto', list: { crypto: [], world: [] }, d: null };
 var SPK = {};
 function fxPage() {
   stopTimers(); FX.d = null;
-  $('p-feat').innerHTML = pageHead() + '<div class="pair"><button class="btn' + (FX.tab === 'crypto' ? '' : ' g') + '" data-b data-c="#e9a319" data-do="fxtab" data-v="crypto">ارز دیجیتال</button><button class="btn' + (FX.tab === 'world' ? '' : ' g') + '" data-b data-c="#e9a319" data-do="fxtab" data-v="world">ارزهای جهانی</button></div><div class="note" style="margin-top:10px">' + (FX.tab === 'crypto' ? 'قیمت جهانی رمزارزها به دلار آمریکا؛ منبع CoinGecko. این داده‌ها نرخ رسمی داخلی نیستند.' : 'نرخ مرجع روزانه بانک مرکزی اروپا؛ نرخ‌های متقاطع دلاری از نرخ EUR مرجع مشتق شده‌اند و نرخ بازار ایران نیستند.') + '</div><div id="fxmeta" class="note">در حال دریافت منبع و زمان به‌روزرسانی...</div><div id="fxl">در حال دریافت...</div>';
+  $('p-feat').innerHTML = pageHead() + '<div class="pair"><button class="btn' + (FX.tab === 'crypto' ? '' : ' g') + '" data-b data-c="#e9a319" data-do="fxtab" data-v="crypto">ارز دیجیتال</button><button class="btn' + (FX.tab === 'world' ? '' : ' g') + '" data-b data-c="#e9a319" data-do="fxtab" data-v="world">ارزهای جهانی</button></div><div class="note" style="margin-top:10px">' + (FX.tab === 'crypto' ? 'قیمت‌ها به دلار و حدوداً هر یک دقیقه به‌روز می‌شوند (CoinGecko).' : 'قیمت هر واحد ارز به دلار؛ منبع رایگان فقط روزی یک‌بار به‌روز می‌شود (Frankfurter).') + '</div><div id="fxl">در حال دریافت...</div>';
   show('feat'); fxLoad(); FXT = setInterval(fxLoad, 30000);
 }
 function fxLoad() {
   api('GET', '/api/fx/' + FX.tab).then(function (j) {
-    
-    var rows = FX.tab === 'crypto' ? j.coins : (j.rates || []).slice();
-    if (FX.tab === 'world') rows.unshift({ code: 'USD', name: 'دلار آمریکا', price: 1, change: null, chart: false });
-    FX.list[FX.tab] = rows; var e = $('fxl'); if (!e || FX.d) return;
-    var meta = $('fxmeta');
-    if (meta) {
-      var stamp = j.rate_date ? ' · تاریخ نرخ: ' + j.rate_date : (rows.length && rows[0].updated_at ? ' · آخرین زمان ثبت‌شده: ' + new Date(rows[0].updated_at).toLocaleString('fa-IR') : '');
-      meta.innerHTML = 'منبع: <a href="' + esc(j.source_url || '#') + '" target="_blank" rel="noopener noreferrer">' + esc(j.source || 'نامشخص') + '</a>' + stamp + (j.at ? ' · دریافت سرور: ' + new Date(j.at).toLocaleString('fa-IR') : '');
-    }
+    var rows = FX.tab === 'crypto' ? j.coins : j.rates; FX.list[FX.tab] = rows; var e = $('fxl'); if (!e || FX.d) return;
     SPK = {};
     e.innerHTML = rows.map(function (c, i) {
       var id = FX.tab === 'crypto' ? c.id : c.code; SPK[id] = c.spark;
-      return '<button class="fxrow" style="animation-delay:' + Math.min(i, 12) * 35 + 'ms" data-b data-c="#e9a319" data-do="fxopen" data-id="' + esc(id) + '">' + (c.img ? '<img src="' + esc(c.img) + '" alt="" referrerpolicy="no-referrer">' : '<span class="cd2">' + esc(FX.tab === 'crypto' ? c.symbol : c.code) + '</span>') + '<span class="nm"><b>' + esc(c.name) + '</b><small>' + esc(FX.tab === 'crypto' ? c.symbol : c.code) + '</small></span>' + (FX.tab === 'crypto' ? '<canvas data-sp="' + esc(id) + '"></canvas>' : '') + '<span class="pr"><b>' + fmtN(c.price, 6) + ' USD</b>' + chgHtml(c.change) + '</span></button>';
+      return '<button class="fxrow" style="animation-delay:' + Math.min(i, 12) * 35 + 'ms" data-b data-c="#e9a319" data-do="fxopen" data-id="' + esc(id) + '">' + (c.img ? '<img src="' + esc(c.img) + '" alt="" referrerpolicy="no-referrer">' : '<span class="cd2">' + esc(FX.tab === 'crypto' ? c.symbol : c.code) + '</span>') + '<span class="nm"><b>' + esc(c.name) + '</b><small>' + esc(FX.tab === 'crypto' ? c.symbol : c.code) + '</small></span>' + (FX.tab === 'crypto' ? '<canvas data-sp="' + esc(id) + '"></canvas>' : '') + '<span class="pr"><b>$' + fmtN(c.price) + '</b>' + chgHtml(c.change) + '</span></button>';
     }).join('') || '<div class="empty">داده‌ای نیست</div>';
-    [].forEach.call(e.querySelectorAll('canvas[data-sp]'), function (cv) { var ar = SPK[cv.getAttribute('data-sp')] || []; drawChart(cv, ar.map(function (v, k) { return [k, v]; }), true); });
+    [].forEach.call(e.querySelectorAll('canvas[data-sp]'), function (cv) { var a = SPK[cv.getAttribute('data-sp')] || []; drawChart(cv, a.map(function (v, k) { return [k, v]; }), true); });
   }).catch(function (err) { var e = $('fxl'); if (e) e.innerHTML = '<div class="note">' + esc(err.message) + '</div>'; });
 }
-
 function fxOpen(id) {
   var it = (FX.list[FX.tab] || []).filter(function (c) { return (FX.tab === 'crypto' ? c.id : c.code) === id; })[0]; if (!it) return;
   FX.d = { kind: FX.tab, id: id, it: it, days: FX.tab === 'crypto' ? 1 : 7, pts: [] };
   stopTimers();
   var rng = FX.tab === 'crypto' ? [[1, '۲۴ ساعت'], [7, '۷ روز'], [30, '۳۰ روز']] : [[7, '۷ روز'], [30, '۳۰ روز']];
-  $('p-feat').innerHTML = '<button class="sm" data-b data-c="#e9a319" data-do="fxback" style="margin-bottom:10px">بازگشت</button><div class="box"><div style="display:flex;align-items:center"><div style="flex:1"><b style="font-size:16px">' + esc(it.name) + '</b><br><small style="color:var(--mu)">' + esc(FX.tab === 'crypto' ? it.symbol : it.code) + '</small></div><div><div class="big" id="fxp">' + fmtN(it.price, 6) + ' USD</div><div id="fxc" style="direction:ltr;text-align:right">' + chgHtml(it.change, 1) + '</div></div></div>' +
-    '<div class="fl" id="fxr">' + rng.map(function (r, i) { return '<button data-b data-c="#e9a319" data-do="fxrng" data-v="' + r[0] + '"' + (i === 0 ? ' class="on"' : '') + '>' + r[1] + '</button>'; }).join('') + '</div><canvas class="chart" id="fxcv"></canvas><div class="stg" id="fxs"></div><small style="color:var(--mu)">واحد نمایش USD؛ منبع داده در صفحه فهرست مشخص شده است.</small></div>';
+  $('p-feat').innerHTML = '<button class="sm" data-b data-c="#e9a319" data-do="fxback" style="margin-bottom:10px">بازگشت</button><div class="box"><div style="display:flex;align-items:center"><div style="flex:1"><b style="font-size:16px">' + esc(it.name) + '</b><br><small style="color:var(--mu)">' + esc(FX.tab === 'crypto' ? it.symbol : it.code) + '</small></div><div><div class="big" id="fxp">$' + fmtN(it.price) + '</div><div id="fxc" style="direction:ltr;text-align:right">' + chgHtml(it.change, 1) + '</div></div></div>' +
+    '<div class="fl" id="fxr">' + rng.map(function (r, i) { return '<button data-b data-c="#e9a319" data-do="fxrng" data-v="' + r[0] + '"' + (i === 0 ? ' class="on"' : '') + '>' + r[1] + '</button>'; }).join('') + '</div><canvas class="chart" id="fxcv"></canvas><div class="stg" id="fxs"></div>' + (FX.tab === 'world' ? '<small style="color:var(--mu)">نرخ ارزهای جهانی روزی یک‌بار به‌روز می‌شود.</small>' : '<small style="color:var(--mu)">نمودار زنده هر ۳۰ ثانیه به‌روز می‌شود.</small>') + '</div>';
   fxChart(); fxStats();
-  FXT = setInterval(fxTick, 60000);
+  if (FX.tab === 'crypto') FXT = setInterval(fxTick, 30000);
 }
 function fxStats() {
   var it = FX.d.it, h = '';
-  if (FX.d.kind === 'crypto') h = '<div class="sc">بیشترین ۲۴س<br><b>' + fmtN(it.high, 6) + ' USD</b></div><div class="sc">کمترین ۲۴س<br><b>' + fmtN(it.low, 6) + ' USD</b></div>';
-  else h = '<div class="sc">قیمت هر واحد<br><b>' + fmtN(it.price, 6) + ' USD</b></div><div class="sc">تغییر نسبت به روز قبل<br>' + chgHtml(it.change) + '</div>';
+  if (FX.d.kind === 'crypto') h = '<div class="sc">بیشترین ۲۴س<br><b>$' + fmtN(it.high) + '</b></div><div class="sc">کمترین ۲۴س<br><b>$' + fmtN(it.low) + '</b></div>';
+  else h = '<div class="sc">قیمت هر واحد<br><b>$' + fmtN(it.price) + '</b></div><div class="sc">تغییر نسبت به روز قبل<br>' + chgHtml(it.change) + '</div>';
   if ($('fxs')) $('fxs').innerHTML = h;
 }
 function fxChart() {
   var d = FX.d; if (!d) return;
-  if (d.kind === 'world' && d.id === 'USD') {
-    var cv = $('fxcv'); if (cv) drawChart(cv, [], false);
-    return;
-  }
   api('GET', '/api/fx/' + (d.kind === 'crypto' ? 'crypto/' : 'world/') + encodeURIComponent(d.id) + '?days=' + d.days).then(function (j) {
-    d.pts = (j.points || []).map(function (p) { return [p[0], p[1]]; });
-    var cv = $('fxcv'); if (!cv) return; var r = drawChart(cv, d.pts, false);
+    d.pts = j.points || []; var cv = $('fxcv'); if (!cv) return; var r = drawChart(cv, d.pts, false);
     if (r && $('fxc')) $('fxc').innerHTML = chgHtml(r.pct, 1);
   }).catch(function () { var cv = $('fxcv'); if (cv) drawChart(cv, [], false); });
 }
 function fxTick() {
-  var d = FX.d;
-  if (!d) return;
-  api('GET', '/api/fx/' + (d.kind === 'crypto' ? 'crypto' : 'world')).then(function (j) {
-    if (!FX.d || FX.d.id !== d.id || FX.d.kind !== d.kind) return;
-    var it = d.kind === 'crypto'
-      ? (j.coins || []).filter(function (c) { return c.id === d.id; })[0]
-      : (d.id === 'USD' ? { code: 'USD', name: 'دلار آمریکا', price: 1, change: null } : (j.rates || []).filter(function (c) { return c.code === d.id; })[0]);
-    if (!it) return;
-    d.it = it;
-    if ($('fxp')) $('fxp').textContent = fmtN(it.price, 6) + ' USD';
-    if ($('fxc')) $('fxc').innerHTML = chgHtml(it.change, 1);
-    if (d.kind === 'crypto' && d.days === 1 && d.pts.length) {
-      d.pts.push([Date.now(), it.price]);
-      var r = drawChart($('fxcv'), d.pts, false);
-      if (r && $('fxc')) $('fxc').innerHTML = chgHtml(r.pct, 1);
-    }
+  var d = FX.d; if (!d || d.kind !== 'crypto') return;
+  api('GET', '/api/fx/crypto').then(function (j) {
+    var it = j.coins.filter(function (c) { return c.id === d.id; })[0]; if (!it || !FX.d) return; d.it = it;
+    if ($('fxp')) $('fxp').textContent = '$' + fmtN(it.price);
+    if (d.days === 1 && d.pts.length) { d.pts.push([Date.now(), it.price]); var r = drawChart($('fxcv'), d.pts, false); if (r && $('fxc')) $('fxc').innerHTML = chgHtml(r.pct, 1); }
     fxStats();
-  }).catch(function () {});
+  }).catch(function () { });
 }
 
-/* =============== قیمت طلا و سکه: غیرفعال تا اتصال منبع رسمی =============== */
+/* =============== طلا و نقره (وال‌گلد) =============== */
+var GD = { sym: 'GLD_18C_750TMN', range: '24h', mk: [], pts: [] };
 function goldPage() {
   stopTimers();
-  $('p-feat').innerHTML = pageHead() + '<div class="box"><h3>قیمت طلا و سکه</h3><div class="note">نمایش قیمت‌ها موقتاً غیرفعال است. منبع قبلی، وال‌گلد، منبع رسمی بانک مرکزی یا سامانه سنا نیست. تا اتصال منبع معتبر و قابل‌تأیید، قیمت یا نمودار تخمینی نمایش داده نمی‌شود.</div><small style="color:var(--mu)">آخرین داده قدیمی به‌عنوان قیمت لحظه‌ای استفاده نخواهد شد.</small></div>';
-  show('feat');
+  $('p-feat').innerHTML = pageHead() + '<div style="margin:-4px 0 10px"><span class="tag nw" style="position:static;display:inline-block">جدید</span></div><div id="gm">در حال دریافت...</div><div class="box" id="gbox" style="display:none"><b id="gnm"></b><div class="big" id="gp" style="font-size:23px;margin-top:4px"></div><div id="gc" style="direction:ltr;text-align:right"></div><div class="fl" id="gr">' + [['1h', '۱ ساعت'], ['24h', '۲۴ ساعت'], ['7d', '۷ روز']].map(function (r) { return '<button data-b data-c="#e9a319" data-do="grng" data-v="' + r[0] + '"' + (r[0] === GD.range ? ' class="on"' : '') + '>' + r[1] + '</button>'; }).join('') + '</div><canvas class="chart" id="gcv"></canvas><small style="color:var(--mu)">قیمت آخرین معامله بازار وال‌گلد؛ نمودار با ذخیره قیمت‌ها در طول زمان کامل می‌شود.</small></div>' +
+    '<div class="box" id="gcalc" style="display:none"><h3>ماشین‌حساب</h3><input id="gg" type="number" step="0.001" placeholder="مقدار (گرم)"><input id="gt" type="number" placeholder="مبلغ (تومان)"><div class="pair"><button class="btn" data-b data-c="#e9a319" data-do="gtrade" data-v="buy">خرید</button><button class="btn g" data-b data-c="#e9a319" data-do="gtrade" data-v="sell">فروش</button></div><button class="btn g" style="margin-top:8px" data-b data-c="#e9a319" data-do="gwallet">کیف پول</button></div>';
+  show('feat'); goldLoad(true); FXT = setInterval(function () { goldLoad(false); }, 30000);
 }
-
+function goldLoad(first) {
+  api('GET', '/api/gold/markets').then(function (j) {
+    GD.mk = j.markets || []; var m = GD.mk.filter(function (x) { return x.symbol === GD.sym; })[0] || GD.mk[0]; if (!m) { $('gm').innerHTML = '<div class="empty">بازاری یافت نشد</div>'; return; }
+    GD.sym = m.symbol;
+    $('gm').innerHTML = '<div class="fl">' + GD.mk.map(function (x) { return '<button class="' + (x.symbol === GD.sym ? 'on' : '') + '" data-b data-c="#e9a319" data-do="gsym" data-id="' + esc(x.symbol) + '">' + esc(x.name || x.symbol) + '</button>'; }).join('') + '</div>';
+    $('gbox').style.display = 'block'; $('gcalc').style.display = 'block'; $('gnm').textContent = (m.name || m.symbol) + ' (هر گرم)';
+    $('gp').textContent = fmtN(m.last, 0) + ' تومان'; $('gc').innerHTML = chgHtml(m.change, 1);
+    if (first || true) goldChart();
+  }).catch(function (e) { var g = $('gm'); if (g) g.innerHTML = '<div class="note">' + esc(e.message) + '</div>'; });
+}
+function goldChart() {
+  api('GET', '/api/gold/history?symbol=' + encodeURIComponent(GD.sym) + '&range=' + GD.range).then(function (j) { var cv = $('gcv'); if (!cv) return; var r = drawChart(cv, j.points || [], false); if (r && $('gc')) $('gc').innerHTML = chgHtml(r.pct, 1); }).catch(function () { });
+}
 function walletPage() {
   infoPage('کیف پول طلا', '<div id="wl">در حال دریافت...</div>');
   api('GET', '/api/gold/wallet').then(function (j) { $('wl').innerHTML = '<div class="stg"><div class="sc">طلا<br><b>' + fmtN(j.gold, 3) + ' گرم</b></div><div class="sc">نقره<br><b>' + fmtN(j.silver, 3) + ' گرم</b></div></div><div class="note" style="margin-top:10px">' + esc(j.note || '') + '</div>'; }).catch(function (e) { $('wl').textContent = e.message; });
@@ -287,6 +276,7 @@ function walletPage() {
 document.addEventListener('input', function (e) {
   var t = e.target; if (!t || !t.getAttribute) return;
   var k = t.getAttribute('data-pf'); if (k) { PF[k] = k === 'vg' ? t.checked : +t.value; pfRender(); return; }
+  if (t.id === 'gg' || t.id === 'gt') { var m = GD.mk.filter(function (x) { return x.symbol === GD.sym; })[0]; if (!m || !m.last) return; if (t.id === 'gg') $('gt').value = t.value ? Math.round(+t.value * m.last) : ''; else $('gg').value = t.value ? (+t.value / m.last).toFixed(3) : ''; }
 });
 document.addEventListener('click', function (e) {
   var b = e.target.closest ? e.target.closest('[data-do]') : null; if (!b) return;
@@ -315,5 +305,8 @@ document.addEventListener('click', function (e) {
   else if (d === 'fxopen') fxOpen(id);
   else if (d === 'fxback') { FX.d = null; fxPage(); }
   else if (d === 'fxrng') { FX.d.days = +v; [].forEach.call($('fxr').children, function (x) { x.className = x === b ? 'on' : ''; }); fxChart(); }
+  else if (d === 'gsym') { GD.sym = id; goldLoad(true); }
+  else if (d === 'grng') { GD.range = v; [].forEach.call($('gr').children, function (x) { x.className = x === b ? 'on' : ''; }); goldChart(); }
+  else if (d === 'gtrade') toast('خرید و فروش مستقیم برای کاربران بزودی فعال می‌شود');
   else if (d === 'gwallet') walletPage();
 });

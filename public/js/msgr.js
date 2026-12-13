@@ -14,31 +14,73 @@ function poll() {
     if (!j.items.length) return;
     j.items.forEach(function (x) {
       var sup = x.dev && !me.admin, id = sup ? 0 : x.src;
-      var c = chat(id, x.username || 'کاربر ' + x.src); c.v = x.verified; c.u = 1; if (x.body.support) c.sup = 1;
+      var c = chat(id, x.username || 'کاربر ' + x.src); c.v = x.verified; c.u = (+c.u || 0) + 1; if (x.body.support) c.sup = 1;
       add(id, { t: x.body.text, img: x.body.img, at: +new Date(x.created_at) });
     });
     return save().then(function () { return api('POST', '/api/msgr/ack', { ids: j.items.map(function (x) { return x.id; }) }); }).then(draw);
   }).catch(function () { }).then(function () { busy = false; });
 }
+var flt = 'all', query = '', emo = false;
+var P = { back: 'M9 5l7 7-7 7', chat: 'M4 5h16v11H10l-6 4z', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-8 16-8 16 0', gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4', flag: 'M5 21V4h13l-3 4 3 4H5', pen: 'M4 20l4-1L20 7l-3-3L5 16z', send: 'M20 12L4 4l3 8-3 8zM7 12h13', clip: 'M19 11l-8 8a5 5 0 01-7-7l9-9a3 3 0 015 5l-9 9a1 1 0 01-2-2l8-8', smile: 'M12 21a9 9 0 100-18 9 9 0 000 18zM8 14q4 4 8 0M9 9v1M15 9v1', more: 'M12 5v1M12 12v1M12 19v1', menu: 'M4 6h16M4 12h16M4 18h16' };
+function ic(n) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + P[n] + '"/></svg>'; }
 function btn(a, t, v, c) { return '<button data-mx="' + a + '" data-v="' + (v == null ? '' : v) + '" class="' + (c || '') + '">' + t + '</button>'; }
 function name(id) { var c = S.c[id]; return esc(c.n) + (+id === 0 || c.v ? TICK : ''); }
 function hm(t) { return new Date(t).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }); }
+function day(t) { return new Date(t).toLocaleDateString('fa-IR', { month: 'long', day: 'numeric' }); }
+function av(id) { return '<span class="av" style="background:hsl(' + (id * 67 + 260) % 360 + ',60%,52%)">' + (+id === 0 ? ic('chat') : esc(S.c[id].n.charAt(0).toUpperCase())) + '</span>'; }
+function item(a, v, pic, title, sub, side) { return btn(a, pic + '<span class="tx"><b>' + title + '</b><small>' + sub + '</small></span>' + (side || ''), v, 'row'); }
+function head(title, left, right) { return '<div class="mh">' + left + '<span class="ti">' + title + '</span>' + (right || '') + '</div>'; }
+function filter() { var q = query.toLowerCase(); [].forEach.call(box.querySelectorAll('.ml .row'), function (r) { r.style.display = r.textContent.toLowerCase().indexOf(q) < 0 ? 'none' : ''; }); }
+function home() {
+  var ids = Object.keys(S.c).filter(function (id) { return !(me.admin && +id === 0); }).sort(function (a, b) { return (+b === 0) - (+a === 0) || last(b) - last(a); }), body;
+  if (tab === 'chat') body = ids.filter(function (id) { return flt === 'all' || (flt === 'new' ? S.c[id].u : S.c[id].sup); }).map(function (id) { var c = S.c[id], m = c.m[c.m.length - 1]; return item('open', id, av(id), name(id), esc(m ? (m.me ? 'شما: ' : '') + (m.t || '🖼 عکس') : 'برای شروع گفتگو بزنید'), '<span class="sd">' + (m ? hm(m.at) : '') + (c.u ? '<i>' + (+c.u).toLocaleString('fa-IR') + '</i>' : '') + '</span>'); }).join('') || '<p>گفتگویی نیست</p>';
+  else if (tab === 'people') body = item('new', '', '<span class="av">' + ic('pen') + '</span>', 'افزودن مخاطب', 'با نام کاربری پیدا کنید') + item('invite', '', '<span class="av">' + ic('user') + '</span>', 'دعوت دوستان', 'کپی متن دعوت') + ids.filter(function (id) { return +id; }).map(function (id) { return item('open', id, av(id), name(id), '@' + esc(S.c[id].n)); }).join('');
+  else if (tab === 'set') body = item('copyme', '', '<span class="av">' + ic('user') + '</span>', '@' + esc(me.username), 'نام کاربری شما، برای کپی بزنید') + (me.admin ? '' : item('open', 0, av(0), 'ارتباط با پشتیبانی', 'مشکلات و درخواست تیک آبی')) + item('wipe', '', '<span class="av">' + ic('gear') + '</span>', 'پاک کردن همه گفتگوها', 'فقط از روی این دستگاه');
+  else body = $('mxl') ? $('mxl').innerHTML : '';
+  var tabs = [['chat', 'گفتگوها', 'chat'], ['people', 'مخاطبین', 'user']].concat(me.admin ? [['rep', 'گزارش‌ها', 'flag']] : [], [['set', 'تنظیمات', 'gear']]);
+  return head({ chat: 'کوکو پیام‌رسان', people: 'مخاطبین', set: 'تنظیمات', rep: 'گزارش‌ها' }[tab], btn('close', ic('back'))) +
+    (tab === 'chat' || tab === 'people' ? '<div class="sr"><input id="mxq" placeholder="جستجو…" value="' + esc(query) + '"></div>' : '') +
+    (tab === 'chat' ? '<div class="chips">' + [['all', 'همه'], ['new', 'خوانده‌نشده'], ['sup', 'پشتیبانی']].filter(function (f) { return me.admin || f[0] !== 'sup'; }).map(function (f) { return btn('filter', f[1], f[0], flt === f[0] ? 'on' : ''); }).join('') + '</div>' : '') +
+    '<div class="ml" id="' + (tab === 'rep' ? 'mxl' : 'mxh') + '">' + body + '</div>' + (tab === 'chat' ? btn('new', ic('pen'), '', 'fab') : '') +
+    '<div class="mn">' + tabs.map(function (t) { return btn(t[0] === 'rep' ? 'reports' : 'tab', ic(t[2]) + '<small>' + t[1] + '</small>', t[0], tab === t[0] ? 'on' : ''); }).join('') + '</div>';
+}
+function room() {
+  var c = S.c[cur], prev = ''; c.u = 0;
+  var h = head(av(cur) + '<span class="tx"><b>' + name(cur) + '</b><small>' + (+cur === 0 ? 'ربات پشتیبانی' : '@' + esc(c.n)) + '</small></span>', btn('back', ic('back')), btn('more', ic('more'))) + '<div class="msgs" id="mxm">';
+  c.m.forEach(function (m, i) {
+    var d = day(m.at); if (d !== prev) h += '<div class="dy">' + (prev = d) + '</div>';
+    h += '<div class="b' + (m.me ? ' me' : '') + '" data-mx="msg" data-v="' + i + '">' + (m.img ? '<img src="' + esc(m.img) + '">' : '') + esc(m.t || '') + '<small>' + hm(m.at) + (m.me ? ' ✓' : '') + '</small></div>';
+    if (m.kb && i === c.m.length - 1) h += '<div class="kbd">' + BOT.map(function (b) { return btn('bot', b[1], b[0]); }).join('') + '</div>';
+  });
+  h += '</div>';
+  if (+cur === 0 && !c.started) return h + '<div class="mf">' + btn('start', 'شروع', '', 'go') + '</div>';
+  if (reply) h += '<div class="rp"><span>↩ ' + esc(reply.slice(0, 60)) + '</span>' + btn('noreply', '✕') + '</div>';
+  if (emo) h += '<div class="em">' + '😀 😂 🥰 😍 😎 🤔 😢 😡 👍 👎 🙏 👏 🔥 ❤️ 🎉 🌹'.split(' ').map(function (x) { return btn('put', x, x); }).join('') + '</div>';
+  return h + '<div class="mf">' + btn('emo', ic('smile')) + '<textarea id="mxi" rows="1" placeholder="پیام…"></textarea>' + (+cur === 0 ? btn('menu', ic('menu')) : btn('img', ic('clip'))) + btn('send', ic('send'), '', 'snd') + '</div>';
+}
 function draw() {
   if (box.className !== 'on') return;
-  var old = $('mxi'), val = old ? old.value : '', foc = old && document.activeElement === old, h;
-  if (!me.username) h = '<header>' + btn('close', '›') + '<b>ساخت نام کاربری</b></header><main><p>دیگران فقط با این نام شما را پیدا می‌کنند.</p><input id="mxu" dir="ltr" maxlength="20" placeholder="username">' + btn('setu', 'ثبت', '', 'pri') + '</main>';
-  else if (cur === null) {
-    var ids = Object.keys(S.c).sort(function (a, b) { return last(b) - last(a); });
-    h = '<header>' + btn('close', '›') + '<b>پیام‌رسان</b><small dir="ltr">@' + esc(me.username) + '</small></header><nav>' + btn('tab', 'گفتگوها', 'chat', tab === 'chat' ? 'on' : '') + (me.admin ? btn('reports', 'گزارش‌ها', '', tab === 'rep' ? 'on' : '') : '') + '</nav><main id="mxl">' + ids.map(function (id) { var c = S.c[id], m = c.m[c.m.length - 1]; return btn('open', '<span class="av">' + esc(c.n.charAt(0).toUpperCase()) + '</span><span><b>' + name(id) + '</b><small>' + esc(m ? m.t || '🖼 عکس' : 'برای شروع بزنید') + '</small></span>' + (c.u ? '<i class="dot"></i>' : ''), id, 'row'); }).join('') + '</main>' + btn('new', '＋', '', 'fab');
-  } else {
-    var c = S.c[cur]; c.u = 0;
-    h = '<header>' + btn('back', '›') + '<span class="av">' + esc(c.n.charAt(0).toUpperCase()) + '</span><b>' + name(cur) + '</b>' + (me.admin && +cur ? btn('verify', 'تیک') + btn('limit', 'محدودیت', cur) : '') + '</header><main id="mxm">' + c.m.map(function (m, i) { return '<div class="b' + (m.me ? ' me' : '') + '" data-mx="msg" data-v="' + i + '">' + (m.img ? '<img src="' + esc(m.img) + '">' : '') + '<span>' + esc(m.t || '') + '</span><small>' + hm(m.at) + (m.me ? ' ✓' : '') + '</small></div>' + (m.kb && i === c.m.length - 1 ? '<div class="kbd">' + BOT.map(function (b) { return btn('bot', b[1], b[0]); }).join('') + '</div>' : ''); }).join('') + '</main>';
-    h += +cur === 0 && !me.admin && !c.started ? '<footer>' + btn('start', 'شروع', '', 'pri') + '</footer>' : (reply ? '<div class="rp">↩ ' + esc(reply.slice(0, 60)) + btn('noreply', '✕') + '</div>' : '') + '<footer>' + (+cur === 0 ? btn('menu', '☰') : btn('img', '📎')) + '<textarea id="mxi" rows="1" placeholder="نوشتن پیام…"></textarea>' + btn('send', '➤', '', 'pri') + '</footer>';
-  }
-  box.innerHTML = h;
-  var i = $('mxi'), m = $('mxm'); if (i) { i.value = val; if (foc) i.focus(); } if (m) m.scrollTop = m.scrollHeight;
+  var old = $('mxi'), val = old ? old.value : '', foc = old && document.activeElement === old;
+  box.innerHTML = !me.username ? head('ساخت نام کاربری', btn('close', ic('back'))) + '<div class="ml"><p>دوستانتان با این نام شما را پیدا می‌کنند.</p><input id="mxu" dir="ltr" maxlength="20" placeholder="username">' + btn('setu', 'ادامه', '', 'go') + '</div>' : cur === null ? home() : room();
+  var i = $('mxi'), m = $('mxm'); if (i) { i.value = val; if (foc) i.focus(); } if (m) m.scrollTop = m.scrollHeight; if (query) filter();
 }
-function last(id) { var m = S.c[id].m; return m.length ? m[m.length - 1].at : +id === 0 ? 1 : 0; }
+function last(id) { var m = S.c[id].m; return m.length ? m[m.length - 1].at : 0; }
+document.addEventListener('input', function (e) { if (e.target.id === 'mxq') { query = e.target.value; filter(); } });
+function extra(a, v) {
+  if (a === 'tab') { tab = v; query = ''; draw(); }
+  else if (a === 'filter') { flt = v; draw(); }
+  else if (a === 'emo') { emo = !emo; draw(); }
+  else if (a === 'put') { $('mxi').value += v; }
+  else if (a === 'copyme') copyText('@' + me.username);
+  else if (a === 'invite') copyText('بیا در کوکو گفتگو کنیم: ' + location.origin + ' | نام کاربری من: @' + me.username);
+  else if (a === 'more') sheet((+cur ? btn('repu', 'گزارش کاربر') : '') + btn('clear', 'پاک کردن تاریخچه') + (me.admin && +cur ? btn('verify', 'اعطای تیک آبی') + btn('limit', 'محدودیت دسترسی', cur) : ''));
+  else if (a === 'repu') { report(+cur, 'گزارش کاربر @' + S.c[cur].n); shut(); }
+  else if (a === 'clear') { S.c[cur].m = []; S.c[cur].started = 0; shut(); save(); draw(); }
+  else if (a === 'wipe') sheet('<p>همه گفتگوها از این دستگاه پاک شود؟</p>' + btn('wipeok', 'بله، پاک کن'));
+  else if (a === 'wipeok') { S = { c: {} }; chat(0, 'پشتیبانی کوکو'); shut(); save(); draw(); }
+  else return false;
+  return true;
+}
 function fail(e) { toast(e.message || 'خطا'); }
 function send(text, img) {
   var id = cur, sup = +id === 0, c = S.c[id];
@@ -51,9 +93,10 @@ function send(text, img) {
 function sheet(h) { $('sh').innerHTML = '<div class="mxs">' + h + btn('x', 'بستن') + '</div>'; $('sh').className = 'mxo'; }
 function shut() { $('sh').className = ''; $('sh').innerHTML = ''; }
 function report(about, text) { api('POST', '/api/msgr/report', { about: about, text: text }).then(function () { toast('گزارش ارسال شد'); }, fail); }
-function open(sup) { load().then(function () { box.className = 'on'; cur = sup ? 0 : null; tab = 'chat'; draw(); poll(); }).catch(fail); }
+function open(sup) { load().then(function () { box.className = 'on'; cur = sup ? 0 : null; tab = 'chat'; query = ''; emo = false; draw(); poll(); }).catch(fail); }
 function menu() { add(0, { t: 'سلام 👋 چه کمکی لازم دارید؟', kb: 1 }); save(); draw(); }
 function act(a, v, el) {
+  if (extra(a, v)) return;
   var c = cur === null ? null : S.c[cur], m = c && c.m[v];
   if (a === 'x') shut();
   else if (a === 'close') box.className = '';
