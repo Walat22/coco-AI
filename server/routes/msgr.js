@@ -8,7 +8,16 @@ const all = async (s, p) => (await db.q(s, p)).rows;
 const admin = () => db.one('SELECT id FROM users WHERE email=$1', [A.adminEmail()]);
 const has = (u, s) => String(u.blocked || '').split(',').includes(s);
 const gate = (req, res, next) => (has(req.user, 'msg') && Number(req.body && req.body.to) !== 0 ? res.status(403).json({ error: 'دسترسی شما به پیام‌رسان محدود شده است' }) : next());
-r.use('/msgr', A.requireAuth, rateLimit({ windowMs: 60000, max: 90, keyGenerator: (q) => 'm' + q.user.id }));
+r.use('/msgr', A.requireAuth, rateLimit({ windowMs: 60000, max: 600, keyGenerator: (q) => 'm' + q.user.id }));
+r.use('/msgr', (q, res, next) => db.q('UPDATE users SET last_seen=now() WHERE id=$1', [q.user.id]).then(() => next(), next));
+const ONLINE = "(NOT u.hide_seen AND u.last_seen>now()-interval '45 seconds')";
+r.get('/msgr/peer/:id', ah(async (q, res) => res.json(await db.one(`SELECT u.name,u.username,u.verified,u.bio,${ONLINE} AS online,CASE WHEN u.hide_seen THEN NULL ELSE u.last_seen END AS seen FROM users u WHERE u.id=$1`, [+q.params.id || 0]) || {})));
+r.post('/msgr/settings', ah(async (q, res) => {
+  const b = q.body || {};
+  if (typeof b.bio === 'string') await db.q('UPDATE users SET bio=$1 WHERE id=$2', [b.bio.slice(0, 140), q.user.id]);
+  if (typeof b.hide_seen === 'boolean') await db.q('UPDATE users SET hide_seen=$1 WHERE id=$2', [b.hide_seen, q.user.id]);
+  res.json(await db.one('SELECT bio,hide_seen FROM users WHERE id=$1', [q.user.id]));
+}));
 r.get('/msgr/me', ah(async (q,res)=>{const a=await admin();res.json({id:q.user.id,username:q.user.username,admin:q.user.is_admin,support_id:a&&a.id||null,name:q.user.name||''});}));
 r.post('/msgr/username', ah(async (q, res) => {
   const u = String(q.body.u || '').toLowerCase();
@@ -48,7 +57,6 @@ r.post('/msgr/send', gate, ah(async (q,res)=>{
   if(!saved)return res.status(500).json({error:'ذخیره پیام انجام نشد'});
   if(inserted){
     const preview=text.trim()?text.trim().slice(0,120):'یک تصویر برای شما فرستاده شد';
-    await db.q('INSERT INTO notifications(user_id,title,body) VALUES($1,$2,$3)',[to,'پیام جدید از @'+String(q.user.username||'کاربر'),preview]).catch(e=>console.warn('ثبت اعلان پیام ناموفق بود:',e.message));
     push.send(to,{title:'پیام جدید از @'+String(q.user.username||'کاربر'),body:preview,url:'/?open=msgr&from='+encodeURIComponent(String(q.user.id))}).catch(e=>console.warn('ارسال اعلان پیام ناموفق بود:',e.message));
   }
   res.json({ok:true,message:saved,message_id:saved.id,created_at:saved.created_at,legacy_id:legacyId});
@@ -62,8 +70,8 @@ r.get('/msgr/pending',ah(async(q,res)=>{
 }));
 
 r.get('/msgr/threads',ah(async(q,res)=>{
- const items=await all(`SELECT DISTINCT ON(peer_id) peer_id,username,verified,last_id,last_sender_id,body,created_at,legacy_mq_id,unread FROM(
- SELECT CASE WHEN m.sender_id=$1 THEN m.recipient_id ELSE m.sender_id END peer_id,u.username,u.verified,
+ const items=await all(`SELECT DISTINCT ON(peer_id) peer_id,online,username,verified,last_id,last_sender_id,body,created_at,legacy_mq_id,unread FROM(
+ SELECT CASE WHEN m.sender_id=$1 THEN m.recipient_id ELSE m.sender_id END peer_id,${ONLINE} online,u.username,u.verified,
  m.id last_id,m.sender_id last_sender_id,m.body,m.created_at,m.legacy_mq_id,
  (SELECT count(*)::int FROM dm_messages x WHERE x.sender_id=CASE WHEN m.sender_id=$1 THEN m.recipient_id ELSE m.sender_id END AND x.recipient_id=$1 AND x.read_at IS NULL) unread
  FROM dm_messages m JOIN users u ON u.id=CASE WHEN m.sender_id=$1 THEN m.recipient_id ELSE m.sender_id END

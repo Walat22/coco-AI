@@ -24,7 +24,7 @@ function refreshHistory(id){
   var peer=peerFor(id);if(!peer)return Promise.resolve();
   return api('GET','/api/msgr/history/'+peer+'?limit=100').then(function(j){
     var c=chat(id,S.c[id]&&S.c[id].n||(id==='0'?'پشتیبانی کوکو':'کاربر '+peer));
-    var remote=(j.messages||[]).map(dmMap),known={};remote.forEach(function(m){known[String(m.serverId)]=1;if(m.legacyId)known[String(m.legacyId)]=1;});var keep=(c.m||[]).filter(function(m){return !m.serverId||!known[String(m.serverId)];});c.m=keep.concat(remote).sort(function(a,b){return a.at-b.at;});c.hasMore=!!j.has_more;c.nextBefore=j.next_before||null;c.u=0;
+    var remote=(j.messages||[]).map(dmMap).filter(function(m){return m.at>(c.cut||0)&&!(c.gone||{})[m.serverId];}),known={};remote.forEach(function(m){known[String(m.serverId)]=1;if(m.legacyId)known[String(m.legacyId)]=1;});var keep=(c.m||[]).filter(function(m){return !m.serverId||!known[String(m.serverId)];});c.m=keep.concat(remote).sort(function(a,b){return a.at-b.at;});c.hasMore=!!j.has_more;c.nextBefore=j.next_before||null;c.u=0;
     return api('GET','/api/msgr/status/'+peer).then(function(st){var by={};(st.items||[]).forEach(function(x){by[String(x.id)]=x;});c.m.forEach(function(m){var z=by[String(m.serverId)];if(z)m.delivery=z.read_at?'read':(z.delivered_at?'delivered':'sent');});}).catch(function(){}).then(save);
   });
 }
@@ -56,11 +56,11 @@ function poll() {
   return api('GET','/api/msgr/threads').then(function(j){
     (j.items||[]).forEach(function(x){
       var id=String(me.admin?x.peer_id:(Number(x.peer_id)===Number(me.support_id)?0:x.peer_id));
-      var c=chat(id,x.username||(id==='0'?'پشتیبانی کوکو':'کاربر '+x.peer_id));c.v=x.verified;c.u=Number(x.unread||0);if(id==='0')c.sup=1;
+      var c=chat(id,x.username||(id==='0'?'پشتیبانی کوکو':'کاربر '+x.peer_id));c.v=x.verified;c.on=x.online;c.u=Number(x.unread||0);if(id==='0')c.sup=1;
       if(x.body&&!c.m.some(function(m){return String(m.serverId||'')===String(x.last_id)||(x.legacy_mq_id&&String(m.serverId||'')===String(x.legacy_mq_id));})){c.m.push(dmMap({id:x.last_id,legacy_mq_id:x.legacy_mq_id,sender_id:x.last_sender_id,recipient_id:String(x.last_sender_id)===String(me.id)?x.peer_id:me.id,body:x.body,created_at:x.created_at,status:'sent'}));}
     });
     return api('GET','/api/msgr/pending').then(function(p){(p.items||[]).sort(function(a,b){return Number(a.id)-Number(b.id);}).forEach(function(x){var id=String(me.admin?x.sender_id:(Number(x.sender_id)===Number(me.support_id)?0:x.sender_id)),c=chat(id,id==='0'?'پشتیبانی کوکو':'کاربر '+x.sender_id);if(!c.m.some(function(m){return String(m.serverId)===String(x.id)||(x.legacy_mq_id&&String(m.serverId)===String(x.legacy_mq_id));})){c.m.push(dmMap(x));}});});
-  }).then(function(){if(cur!==null&&peerFor(cur))return refreshHistory(cur);return save();}).then(function(){pollErrorShown=false;draw();}).catch(function(e){if(!pollErrorShown){toast('همگام‌سازی پیام‌ها ناموفق بود: '+(e.message||'خطای ارتباط'));pollErrorShown=true;}}).then(function(){busy=false;});
+  }).then(function(){if(box.className==='on'&&cur!==null&&peerFor(cur)){var id=cur;return api('GET','/api/msgr/peer/'+peerFor(id)).then(function(u){S.c[id].p=u;return refreshHistory(id);});}return save();}).then(function(){pollErrorShown=false;draw();}).catch(function(e){if(!pollErrorShown){toast('همگام‌سازی پیام‌ها ناموفق بود: '+(e.message||'خطای ارتباط'));pollErrorShown=true;}}).then(function(){busy=false;});
 }
 var flt = 'all', query = '', emo = false;
 var P = { back: 'M9 5l7 7-7 7', chat: 'M4 5h16v11H10l-6 4z', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-8 16-8 16 0', gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4', flag: 'M5 21V4h13l-3 4 3 4H5', pen: 'M4 20l4-1L20 7l-3-3L5 16z', send: 'M20 12L4 4l3 8-3 8zM7 12h13', clip: 'M19 11l-8 8a5 5 0 01-7-7l9-9a3 3 0 015 5l-9 9a1 1 0 01-2-2l8-8', smile: 'M12 21a9 9 0 100-18 9 9 0 000 18zM8 14q4 4 8 0M9 9v1M15 9v1', more: 'M12 5v1M12 12v1M12 19v1', menu: 'M4 6h16M4 12h16M4 18h16' };
@@ -69,15 +69,15 @@ function btn(a, t, v, c) { return '<button data-mx="' + a + '" data-v="' + (v ==
 function name(id) { var c = S.c[id]; return esc(c.n) + (+id === 0 || c.v ? TICK : ''); }
 function hm(t) { return new Date(t).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }); }
 function day(t) { return new Date(t).toLocaleDateString('fa-IR', { month: 'long', day: 'numeric' }); }
-function av(id) { return '<span class="av" style="background:hsl(' + (id * 67 + 260) % 360 + ',60%,52%)">' + (+id === 0 ? ic('chat') : esc(S.c[id].n.charAt(0).toUpperCase())) + '</span>'; }
+function av(id) { return '<span class="av' + (S.c[id] && S.c[id].on ? ' on' : '') + '" style="background:hsl(' + (id * 67 + 260) % 360 + ',60%,52%)">' + (+id === 0 ? ic('chat') : esc(S.c[id].n.charAt(0).toUpperCase())) + '</span>'; }
 function item(a, v, pic, title, sub, side) { return btn(a, pic + '<span class="tx"><b>' + title + '</b><small>' + sub + '</small></span>' + (side || ''), v, 'row'); }
 function head(title, left, right) { return '<div class="mh">' + left + '<span class="ti">' + title + '</span>' + (right || '') + '</div>'; }
 function filter() { var q = query.toLowerCase(); [].forEach.call(box.querySelectorAll('.ml .row'), function (r) { r.style.display = r.textContent.toLowerCase().indexOf(q) < 0 ? 'none' : ''; }); }
 function home() {
-  var ids = Object.keys(S.c).filter(function (id) { return !(me.admin && +id === 0); }).sort(function (a, b) { return (+b === 0) - (+a === 0) || last(b) - last(a); }), body;
+  var ids = Object.keys(S.c).filter(function (id) { return !(me.admin && +id === 0); }).sort(function (a, b) { return (S.c[b].pin || 0) - (S.c[a].pin || 0) || last(b) - last(a); }), body;
   if (tab === 'chat') body = ids.filter(function (id) { return flt === 'all' || (flt === 'new' ? S.c[id].u : S.c[id].sup); }).map(function (id) { var c = S.c[id], m = c.m[c.m.length - 1]; return item('open', id, av(id), name(id), esc(m ? (m.me ? 'شما: ' : '') + (m.t || '🖼 عکس') : 'برای شروع گفتگو بزنید'), '<span class="sd">' + (m ? hm(m.at) : '') + (c.u ? '<i>' + (+c.u).toLocaleString('fa-IR') + '</i>' : '') + '</span>'); }).join('') || '<p>گفتگویی نیست</p>';
   else if (tab === 'people') body = item('new', '', '<span class="av">' + ic('pen') + '</span>', 'افزودن مخاطب', 'با نام کاربری پیدا کنید') + item('invite', '', '<span class="av">' + ic('user') + '</span>', 'دعوت دوستان', 'کپی متن دعوت') + ids.filter(function (id) { return +id; }).map(function (id) { return item('open', id, av(id), name(id), '@' + esc(S.c[id].n)); }).join('');
-  else if (tab === 'set') body = '<div class="mx-set-profile">'+av(me.id)+'<span><b>'+esc(me.name||me.username||'حساب کوکو')+'</b><small dir="ltr">@'+esc(me.username||'username')+'</small></span>'+btn('copyme','کپی شناسه')+'</div>'+item('mxProfile','','<span class="av">'+ic('user')+'</span>','حساب و پروفایل','مشاهده و ویرایش اطلاعات حساب')+item('mxNotifications','','<span class="av">♧</span>','اعلان‌ها و صداها','فعال‌سازی و مدیریت اعلان دستگاه')+item('mxPrivacy','','<span class="av">▣</span>','حریم خصوصی و امنیت','کنترل پیش‌نمایش پیام‌ها و نشست')+item('mxStorage','','<span class="av">▤</span>','داده‌ها و ذخیره‌سازی','مدیریت فایل‌های محلی')+item('mxAppearance','','<span class="av">◈</span>','ظاهر و پوسته شیشه‌ای','رنگ‌بندی و حالت نمایش')+(me.admin?'':item('open',0,av(0),'ارتباط با پشتیبانی','مشکلات و درخواست تیک آبی'))+item('aiHome','','<span class="av">⌂</span>','بازگشت به هوش مصنوعی','رفتن به صفحه اصلی Coco AI');
+  else if (tab === 'set') body = '<div class="mx-set-profile">' + av(me.id) + '<span><b>' + esc(me.name || me.username) + '</b><small dir="ltr">@' + esc(me.username) + '</small></span>' + btn('copyme', 'کپی') + '</div>' + [['sProfile', 'user', 'ویرایش پروفایل', 'درباره من'], ['sUser', 'pen', 'نام کاربری', '@' + esc(me.username)], ['sPrivacy', 'gear', 'حریم خصوصی', 'آخرین بازدید و آنلاین بودن'], ['sNotif', 'flag', 'اعلان‌ها', 'اجازه اعلان دستگاه'], ['sLook', 'smile', 'ظاهر گفتگو', 'رنگ و اندازه متن'], ['wipe', 'menu', 'داده‌ها', 'پاک کردن حافظه موقت']].map(function (x) { return item(x[0], '', '<span class="av">' + ic(x[1]) + '</span>', x[2], x[3]); }).join('') + (me.admin ? '' : item('open', 0, av(0), 'ارتباط با پشتیبانی', 'مشکلات و درخواست تیک آبی'));
   else body = $('mxl') ? $('mxl').innerHTML : '';
   var tabs = [['chat', 'گفتگوها', 'chat'], ['people', 'مخاطبین', 'user']].concat(me.admin ? [['rep', 'گزارش‌ها', 'flag']] : [], [['set', 'تنظیمات', 'gear']]);
   return head({ chat: 'کوکو پیام‌رسان', people: 'مخاطبین', set: 'تنظیمات', rep: 'گزارش‌ها' }[tab], btn('close', ic('back'))) +
@@ -88,10 +88,10 @@ function home() {
 }
 function room() {
   var c = S.c[cur], prev = ''; c.u = 0;
-  var h = head(av(cur) + '<span class="tx"><b>' + name(cur) + '</b><small>' + (+cur === 0 ? 'ربات پشتیبانی' : '@' + esc(c.n)) + '</small></span>', btn('back', ic('back')), btn('more', ic('more'))) + '<div class="msgs" id="mxm">';
+  var h = head(btn('profile', av(cur) + '<span class="tx"><b>' + name(cur) + '</b><small>' + (+cur === 0 ? 'ربات پشتیبانی' : seen(c.p)) + '</small></span>', '', 'who'), btn('back', ic('back')), btn('more', ic('more'))) + '<div class="msgs" id="mxm">';
   c.m.forEach(function (m, i) {
     var d = day(m.at); if (d !== prev) h += '<div class="dy">' + (prev = d) + '</div>';
-    h += '<div class="b' + (m.me ? ' me' : '') + '" data-mx="msg" data-v="' + i + '">' + (m.img ? '<button type="button" class="mx-photo" data-mx="photo" data-v="' + i + '" aria-label="نمایش تمام صفحه تصویر"><img src="' + esc(m.img) + '" alt="تصویر ارسال‌شده"></button>' : '') + esc(m.t || '') + '<small>' + hm(m.at) + (m.me ? (m.delivery === 'delivered' ? ' ✓✓' : ' ✓') : '') + '</small></div>';
+    h += '<div class="b' + (m.me ? ' me' : '') + '" data-mx="msg" data-v="' + i + '">' + (m.img ? '<button type="button" class="mx-photo" data-mx="photo" data-v="' + i + '" aria-label="نمایش تمام صفحه تصویر"><img src="' + esc(m.img) + '" alt="تصویر ارسال‌شده"></button>' : '') + esc(m.t || '') + '<small>' + hm(m.at) + (m.me ? (m.delivery === 'read' ? ' <em>✓✓</em>' : m.delivery === 'delivered' ? ' ✓✓' : ' ✓') : '') + '</small></div>';
     if (m.kb && i === c.m.length - 1) h += '<div class="kbd">' + BOT.map(function (b) { return btn('bot', b[1], b[0]); }).join('') + '</div>';
   });
   h += '</div>';
@@ -100,11 +100,41 @@ function room() {
   if (emo) h += '<div class="em">' + '😀 😂 🥰 😍 😎 🤔 😢 😡 👍 👎 🙏 👏 🔥 ❤️ 🎉 🌹'.split(' ').map(function (x) { return btn('put', x, x); }).join('') + '</div>';
   return h + '<div class="mf">' + btn('emo', ic('smile')) + '<textarea id="mxi" rows="1" placeholder="پیام…"></textarea>' + (+cur === 0 ? btn('menu', ic('menu')) : btn('img', ic('clip'))) + btn('send', ic('send'), '', 'snd') + '</div>';
 }
+var lastH = '', lastView = '';
+var look = {}; try { look = JSON.parse(localStorage.getItem('coco_mx_ui') || '{}'); } catch (e) { }
+function paint() { box.style.setProperty('--mxa', look.a || '#7c4dff'); box.style.setProperty('--mxf', look.f || '15px'); }
 function draw() {
   if (box.className !== 'on') return;
-  var old = $('mxi'), val = old ? old.value : '', foc = old && document.activeElement === old;
-  box.innerHTML = !me.username ? head('ساخت نام کاربری', btn('close', ic('back'))) + '<div class="ml"><p>دوستانتان با این نام شما را پیدا می‌کنند.</p><input id="mxu" dir="ltr" maxlength="20" placeholder="username">' + btn('setu', 'ادامه', '', 'go') + '</div>' : cur === null ? home() : room();
-  var i = $('mxi'), m = $('mxm'); if (i) { i.value = val; if (foc) i.focus(); } if (m) m.scrollTop = m.scrollHeight; if (query) filter();
+  paint();
+  var h = !me.username ? head('ساخت نام کاربری', btn('close', ic('back'))) + '<div class="ml"><p>دوستانتان با این نام شما را پیدا می‌کنند.</p><input id="mxu" dir="ltr" maxlength="20" placeholder="username">' + btn('setu', 'ادامه', '', 'go') + '</div>' : cur === null ? home() : room();
+  if (h === lastH) return;
+  var view = cur === null ? tab : 'c' + cur, same = view === lastView, old = $('mxi'), val = old && same ? old.value : '', foc = old && document.activeElement === old, pane = box.querySelector('.msgs,.ml'), top = pane ? pane.scrollTop : 0, end = pane && pane.scrollHeight - top - pane.clientHeight < 60;
+  box.innerHTML = lastH = h; lastView = view;
+  var i = $('mxi'), m = box.querySelector('.msgs,.ml'); if (i) { i.value = val; if (foc) i.focus(); }
+  if (m) { m.scrollTop = cur !== null && (!same || end) ? m.scrollHeight : same ? top : 0; if (!same) m.classList.add('in'); }
+  if (query) filter();
+}
+function seen(u) {
+  if (!u) return '…'; if (u.online) return 'آنلاین'; if (!u.seen) return 'آخرین بازدید به‌تازگی';
+  var n = Math.max(1, Math.round((Date.now() - new Date(u.seen)) / 60000));
+  return 'آخرین بازدید ' + (n < 60 ? n.toLocaleString('fa-IR') + ' دقیقه پیش' : day(u.seen) + '، ' + hm(u.seen));
+}
+function settings(body) { return api('POST', '/api/msgr/settings', body); }
+function more(a, v) {
+  var c = cur === null ? null : S.c[cur];
+  if (a === 'profile') { var u = c.p || {}; sheet('<div class="pf">' + av(cur) + '<b>' + name(cur) + '</b><small>' + (+cur ? seen(c.p) : 'پشتیبانی رسمی') + '</small>' + (u.username ? '<small dir="ltr">@' + esc(u.username) + '</small>' : '') + '<p>' + esc(u.bio || '') + '</p></div>' + (u.username ? btn('copyu', 'کپی نام کاربری', u.username) : '') + btn('pin', c.pin ? 'برداشتن سنجاق' : 'سنجاق گفتگو')); }
+  else if (a === 'copyu') copyText('@' + v);
+  else if (a === 'pin') { c.pin = c.pin ? 0 : 1; save(); shut(); }
+  else if (a === 'sProfile') settings({}).then(function (u) { sheet('<input id="mxbio" maxlength="140" placeholder="درباره من" value="' + esc(u.bio) + '">' + btn('saveBio', 'ذخیره', '', 'go')); }, fail);
+  else if (a === 'saveBio') settings({ bio: $('mxbio').value }).then(function () { shut(); toast('ذخیره شد'); }, fail);
+  else if (a === 'sUser') sheet('<input id="mxu" dir="ltr" maxlength="20" placeholder="username">' + btn('setu', 'ذخیره', '', 'go'));
+  else if (a === 'sPrivacy') settings({}).then(function (u) { sheet('<p>آخرین بازدید شما ' + (u.hide_seen ? 'پنهان است' : 'نمایش داده می‌شود') + '</p>' + btn('hide', u.hide_seen ? 'نمایش بده' : 'پنهان کن', u.hide_seen ? 0 : 1)); }, fail);
+  else if (a === 'hide') settings({ hide_seen: v === '1' }).then(function () { shut(); toast('ذخیره شد'); }, fail);
+  else if (a === 'sNotif') { if (window.Notification) Notification.requestPermission().then(function (p) { toast(p === 'granted' ? 'اعلان فعال است' : 'اجازه اعلان داده نشد'); }); else toast('اعلان را از تنظیمات گوشی فعال کنید'); }
+  else if (a === 'sLook') sheet('<div class="sw">' + ['#7c4dff', '#2b8cff', '#00a884', '#e0487b', '#e8833a'].map(function (x) { return '<button data-mx="color" data-v="' + x + '" style="background:' + x + '"></button>'; }).join('') + '</div>' + btn('font', 'متن کوچک', '13px') + btn('font', 'متن معمولی', '15px') + btn('font', 'متن بزرگ', '18px'));
+  else if (a === 'color' || a === 'font') { look[a === 'color' ? 'a' : 'f'] = v; try { localStorage.setItem('coco_mx_ui', JSON.stringify(look)); } catch (e) { } paint(); shut(); }
+  else return false;
+  return true;
 }
 function syncDelivery(){if(cur!==null)refreshHistory(cur).then(draw).catch(function(){});}
 function last(id) { var m = S.c[id].m; return m.length ? m[m.length - 1].at : 0; }
@@ -118,7 +148,7 @@ function extra(a, v) {
   else if (a === 'invite') copyText('بیا در کوکو گفتگو کنیم: ' + location.origin + ' | نام کاربری من: @' + me.username);
   else if (a === 'more') sheet((+cur ? btn('repu', 'گزارش کاربر') : '') + btn('clear', 'پاک کردن تاریخچه') + (me.admin && +cur ? btn('verify', 'اعطای تیک آبی') + btn('limit', 'محدودیت دسترسی', cur) : ''));
   else if (a === 'repu') { report(+cur, 'گزارش کاربر @' + S.c[cur].n); shut(); }
-  else if (a === 'clear') { S.c[cur].m = []; S.c[cur].started = 0; shut(); save(); draw(); }
+  else if (a === 'clear') { S.c[cur].cut = Date.now(); S.c[cur].m = []; S.c[cur].started = 0; shut(); save(); draw(); }
   else if (a === 'wipe') sheet('<p>همه گفتگوها از این دستگاه پاک شود؟</p>' + btn('wipeok', 'بله، پاک کن'));
   else if (a === 'wipeok') { S = { c: {} }; chat(0, 'پشتیبانی کوکو'); shut(); save(); draw(); }
   else if (a === 'mxProfile') { box.className=''; if(typeof go==='function')go('acc'); }
@@ -126,7 +156,7 @@ function extra(a, v) {
   else if (a === 'mxPrivacy') { box.className=''; if(typeof settingsPrivacyPage==='function')settingsPrivacyPage();else if(typeof go==='function')go('set'); }
   else if (a === 'mxStorage') { box.className=''; if(typeof settingsStoragePage==='function')settingsStoragePage();else if(typeof go==='function')go('set'); }
   else if (a === 'mxAppearance') { box.className=''; if(typeof settingsAppearancePage==='function')settingsAppearancePage();else if(typeof go==='function')go('set'); }
-  else return false;
+  else return more(a, v);
   return true;
 }
 function fail(e) { toast(e.message || 'خطا'); }
@@ -180,7 +210,7 @@ function act(a, v, el) {
   else if (a === 'back') { cur = null; reply = ''; draw(); }
   else if (a === 'tab') { tab = 'chat'; draw(); }
   else if (a === 'open') { cur = v; draw(); save(); refreshHistory(v).then(draw).catch(fail); }
-  else if (a === 'setu') api('POST', '/api/msgr/username', { u: $('mxu').value.trim() }).then(function () { me.username = $('mxu').value.trim().toLowerCase(); draw(); }, fail);
+  else if (a === 'setu') api('POST', '/api/msgr/username', { u: $('mxu').value.trim() }).then(function () { me.username = $('mxu').value.trim().toLowerCase(); shut(); draw(); }, fail);
   else if (a === 'new') sheet('<input id="mxf" dir="ltr" placeholder="@username">' + btn('find', 'شروع گفتگو', '', 'pri'));
   else if (a === 'find') api('GET', '/api/msgr/find?u=' + encodeURIComponent($('mxf').value.trim())).then(function (u) { chat(u.id, u.username).v = u.verified; cur = u.id; shut(); save(); draw(); refreshHistory(u.id).then(draw).catch(fail); }, fail);
   else if (a === 'start') { c.started = 1; menu(); }
@@ -191,7 +221,7 @@ function act(a, v, el) {
   else if (a === 'msg') sheet(btn('copy', 'کپی', v) + btn('reply', 'پاسخ', v) + btn('del', 'حذف از دستگاه من', v) + (!m.me && +cur ? btn('rep', 'گزارش', v) : ''));
   else if (a === 'copy') { copyText(m.t || ''); shut(); }
   else if (a === 'reply') { reply = m.t || 'عکس'; shut(); draw(); }
-  else if (a === 'del') { c.m.splice(v, 1); shut(); save(); draw(); }
+  else if (a === 'del') { (c.gone = c.gone || {})[m.serverId] = 1; c.m.splice(v, 1); shut(); save(); draw(); }
   else if (a === 'rep') { report(+cur, m.t || '[عکس]'); shut(); }
   else if (a === 'noreply') { reply = ''; draw(); }
   else if (a === 'verify') api('POST', '/api/msgr/verify', { user: +cur }).then(function () { toast('تیک آبی داده شد'); }, fail);
@@ -211,7 +241,7 @@ document.addEventListener('keydown', function (e) {
   if (e.key === 'Escape') closePhoto();
   if (e.key === 'Enter' && !e.shiftKey && e.target && e.target.id === 'mxi') { e.preventDefault(); var v = e.target.value.trim(); if (v) send(v); }
 });
-setInterval(function () { if (!document.hidden && box.className === 'on') { poll(); syncDelivery(); } }, 4000);
+setInterval(function () { if (!document.hidden && box.className === 'on') { poll(); } }, 4000);
 var deepLinkHandled = false;
 setInterval(function () {
   if (window.ME && !deepLinkHandled) {

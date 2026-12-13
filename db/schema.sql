@@ -216,3 +216,8 @@ SELECT LEAST(src,dst)::text || ':' || GREATEST(src,dst)::text,src,dst,id,body,cr
 WHERE src IS NOT NULL AND dst IS NOT NULL AND src<>dst
 ON CONFLICT (legacy_mq_id) DO NOTHING;
 CREATE TABLE IF NOT EXISTS reports(id SERIAL PRIMARY KEY, src INT REFERENCES users(id) ON DELETE CASCADE, about INT, text TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS hide_seen BOOLEAN NOT NULL DEFAULT false;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bio TEXT NOT NULL DEFAULT '';
+DELETE FROM notifications WHERE user_id IS NOT NULL AND title LIKE 'پیام جدید از @%';

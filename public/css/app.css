@@ -481,3 +481,17 @@ body.mx-view-open{overflow:hidden}
 #mx .b.me{background:linear-gradient(135deg,rgba(124,58,237,.86),rgba(79,70,229,.72));border-color:rgba(196,181,253,.4)}
 #mx .mx-set-profile{display:flex;align-items:center;gap:10px;padding:13px;margin:6px 3px 12px;border:1px solid rgba(167,139,250,.24);border-radius:20px;background:linear-gradient(135deg,rgba(124,58,237,.2),rgba(30,41,90,.16));-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
 #mx .mx-set-profile>span:nth-child(2){flex:1;min-width:0}#mx .mx-set-profile b,#mx .mx-set-profile small{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}#mx .mx-set-profile small{opacity:.65;font-size:11px;margin-top:3px}#mx .mx-set-profile button{padding:7px 10px;border-radius:12px;background:#ffffff16;font-size:11px}
+
+/* شیشه‌ای و انیمیشن */
+#mx .mh,#mx .mn,#mx .mf,.mxs{background:rgba(35,27,75,.6);-webkit-backdrop-filter:blur(22px);backdrop-filter:blur(22px)}
+#mx .mn{margin:0 10px 8px;border-radius:28px;border:1px solid #ffffff22}
+#mx .fab,#mx .mf .snd,#mx .go,.mxs .go,#mx .b.me,#mx .sd i,#mx .chips .on{background:var(--mxa,#7c4dff)}
+#mx button:not(.row),.mxs button{transition:transform .15s,filter .15s}#mx button:active,.mxs button:active{transform:scale(.93);filter:brightness(1.3)}
+#mx .chips button,.mxs button:not(.go){border:1px solid #ffffff26}
+#mx .b{font-size:var(--mxf,15px)}#mx .b em{font-style:normal;color:#7fe0ff}
+#mx .who{flex:1;display:flex;align-items:center;gap:10px;min-width:0}
+#mx .av{position:relative}#mx .av.on:after{content:"";position:absolute;left:1px;bottom:1px;width:12px;height:12px;border-radius:50%;background:#4ade80;border:2px solid #120d26}
+.pf{display:flex;flex-direction:column;align-items:center;gap:4px}.pf .av{width:84px;height:84px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:34px}.pf .av svg{width:36px}.pf .tk{color:#2196f3}
+.sw{display:flex;justify-content:space-around}.mxs .sw button{width:42px;height:42px;border-radius:50%}
+#mx .in,.mxs{animation:mxin .25s ease-out}@keyframes mxin{from{opacity:0;transform:translateY(14px)}}
+@media(prefers-reduced-motion:reduce){#mx .in,.mxs{animation:none}}
