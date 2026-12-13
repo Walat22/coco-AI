@@ -40,7 +40,7 @@ app.use(helmet({
 app.use(cookieParser());
 const smallJson = express.json({ limit: '1mb' }), bigJson = express.json({ limit: '28mb' });
 app.use((req, res, next) => (/^\/api\/(chat|audio\/)/.test(req.path) || req.path === '/api/media/start' ? bigJson : smallJson)(req, res, next));
-app.use('/api', rateLimit({ windowMs: 15 * 60000, max: 600, standardHeaders: true, legacyHeaders: false, message: { error: 'درخواست زیاد؛ بعداً تلاش کنید' } }));
+app.use('/api', rateLimit({ windowMs: 15 * 60000, max: 600, skip: (q) => q.path.startsWith('/msgr/'), standardHeaders: true, legacyHeaders: false, message: { error: 'درخواست زیاد؛ بعداً تلاش کنید' } }));
 app.use('/api/auth', rateLimit({ windowMs: 15 * 60000, max: 40, message: { error: 'تلاش‌های ورود زیاد است' } }));
 app.use('/api', A.originCheck, A.loadUser);
 app.use('/api', require('./routes/auth'));

@@ -28,7 +28,10 @@ function refreshHistory(id) {
   return peer ? api('GET', '/api/msgr/peer/' + peer).then(function (u) { c.p = u; c.on = u.online; }) : Promise.resolve();
 }
 function receive(x) {
-  var b = x.body || {}, g = b.g, id;
+  var b = x.body || {}, g = b.g, id, known = S.c[x.src];
+  if (b.kind === 'story') { if (known && /^data:image\//.test(b.img)) (S.st = S.st || []).push({ n: known.n, img: b.img, at: +new Date(x.created_at) }); return; }
+  if (/^(call|answer|end)$/.test(b.kind)) return signal(x, b, known);
+  if (b.kind === 'gupd') { if (g && x.src === g.o && String(g.id).indexOf('g' + g.o + '_') === 0) { if (g.m.indexOf(me.id) < 0) delete S.c[g.id]; else chat(g.id, g.n).g = g; if (cur === g.id && !S.c[g.id]) cur = null; } return; }
   if (g) {
     if (String(g.id).indexOf('g' + g.o + '_') !== 0) return;
     var old = S.c[g.id];
@@ -48,6 +51,69 @@ function receive(x) {
   }
 }
 function loadOlder() { }
+function regroup(members) {
+  var id = cur, c = S.c[id], g = c.g, all = g.m.concat(members).filter(function (x, i, a) { return x !== me.id && a.indexOf(x) === i; });
+  g = { id: g.id, n: g.n, o: g.o, ch: g.ch, m: members };
+  Promise.all(all.map(function (t) { return relay(t, { kind: 'gupd', g: g }); })).then(function () { c.g = g; save(); shut(); draw(); }, fail);
+}
+function stories() {
+  S.st = (S.st || []).filter(function (s) { return Date.now() - s.at < 864e5; });
+  return '<div class="sts">' + btn('story', '<span class="av">＋</span><small>استوری من</small>') + S.st.map(function (s, i) { return btn('see', '<span class="av ring"><img src="' + esc(s.img) + '"></span><small>' + esc(s.n) + '</small>', i); }).join('') + '</div>';
+}
+function shrink(accept, max, done) { var f = $('rf'); f.onchange = function () { var file = this.files[0]; this.value = ''; if (!file) return; var im = new Image(); im.onload = function () { var k = Math.min(1, max / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = im.width * k; cv.height = im.height * k; cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); done(cv.toDataURL('image/jpeg', .7)); }; im.src = URL.createObjectURL(file); }; f.click(); }
+function postStory() {
+  var to = Object.keys(S.c).filter(function (id) { return +id > 0; });
+  if (!to.length) return toast('اول یک مخاطب اضافه کنید');
+  shrink('image/*', 800, function (img) { Promise.all(to.map(function (t) { return relay(t, { kind: 'story', img: img }); })).then(function () { (S.st = S.st || []).push({ n: 'من', img: img, at: Date.now() }); save(); draw(); }, fail); });
+}
+var call = null, ui = document.createElement('div'); ui.id = 'mxcall'; document.body.appendChild(ui);
+function screen(status, ringing) {
+  if (!ui.firstChild) ui.innerHTML = '<video id="vr" autoplay playsinline></video><video id="vl" autoplay playsinline muted></video><b></b><small></small><div></div>';
+  ui.className = 'on'; ui.querySelector('b').textContent = call.name; ui.querySelector('small').textContent = status;
+  ui.querySelector('div').innerHTML = (ringing ? btn('accept', 'پاسخ', '', 'yes') : btn('mic', 'میکروفن')) + btn('hang', 'قطع', '', 'no');
+}
+function connect() {
+  var mine = call;
+  return navigator.mediaDevices.getUserMedia({ audio: true, video: mine.video }).then(function (st) {
+    if (call !== mine) { st.getTracks().forEach(function (t) { t.stop(); }); throw new Error('تماس قطع شد'); }
+    mine.st = st; $('vl').srcObject = st;
+    var pc = mine.pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+    st.getTracks().forEach(function (t) { pc.addTrack(t, st); });
+    pc.ontrack = function (e) { $('vr').srcObject = e.streams[0]; };
+    pc.onconnectionstatechange = function () { if (call !== mine) return; if (pc.connectionState === 'connected') screen('متصل'); if (pc.connectionState === 'failed') { toast('اتصال تماس برقرار نشد'); hang(true); } };
+    return pc;
+  });
+}
+function gathered(pc) { return new Promise(function (ok) { if (pc.iceGatheringState === 'complete') return ok(); pc.onicegatheringstatechange = function () { if (pc.iceGatheringState === 'complete') ok(); }; setTimeout(ok, 3000); }); }
+function negotiate(kind, make) {
+  var mine = call, pc = mine.pc;
+  return make.call(pc).then(function (d) { return pc.setLocalDescription(d); }).then(function () { return gathered(pc); }).then(function () { if (call === mine) return relay(mine.peer, { kind: kind, cid: mine.id, video: mine.video, sdp: pc.localDescription.sdp }); });
+}
+function callFail(e) { toast(e.message || 'دسترسی میکروفن یا دوربین داده نشد'); hang(true); }
+function startCall(peer, video) {
+  if (call) return;
+  call = { id: uid(), peer: peer, video: video, name: S.c[peer].n }; screen('در حال تماس…');
+  connect().then(function (pc) { return negotiate('call', pc.createOffer); }).catch(callFail);
+}
+function accept() {
+  var mine = call; screen('در حال اتصال…');
+  connect().then(function (pc) { return pc.setRemoteDescription({ type: 'offer', sdp: mine.sdp }).then(function () { return negotiate('answer', pc.createAnswer); }); }).catch(callFail);
+}
+function hang(tell) {
+  if (!call) return; var c = call; call = null;
+  if (tell) relay(c.peer, { kind: 'end', cid: c.id }).catch(function () { });
+  if (c.st) c.st.getTracks().forEach(function (t) { t.stop(); }); if (c.pc) c.pc.close(); ui.className = ''; ui.innerHTML = '';
+}
+function signal(x, b, known) {
+  if (!known) return;
+  if (b.kind === 'call') {
+    if (Date.now() - new Date(x.created_at) > 60000) { known.m.push({ from: x.src, t: '📞 تماس از دست رفته', at: +new Date(x.created_at) }); return; }
+    if (call) { relay(x.src, { kind: 'end', cid: b.cid }).catch(function () { }); return; }
+    call = { id: b.cid, peer: x.src, video: !!b.video, sdp: b.sdp, name: known.n }; screen(b.video ? 'تماس تصویری ورودی' : 'تماس صوتی ورودی', true);
+  } else if (call && call.id === b.cid && call.peer === x.src) {
+    if (b.kind === 'end') hang(false); else if (call.pc) call.pc.setRemoteDescription({ type: 'answer', sdp: b.sdp }).catch(callFail);
+  }
+}
 box.addEventListener('scroll', function () { }, true);
 function openFromNotification(id) {
   id = String(id || '');
@@ -75,32 +141,32 @@ function poll() {
     .catch(function (e) { if (!pollErrorShown) { toast('همگام‌سازی ناموفق بود: ' + (e.message || 'خطا')); pollErrorShown = true; } }).then(function () { busy = false; });
 }
 var flt = 'all', query = '', emo = false;
-var P = { back: 'M9 5l7 7-7 7', chat: 'M4 5h16v11H10l-6 4z', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-8 16-8 16 0', gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4', flag: 'M5 21V4h13l-3 4 3 4H5', pen: 'M4 20l4-1L20 7l-3-3L5 16z', send: 'M20 12L4 4l3 8-3 8zM7 12h13', clip: 'M19 11l-8 8a5 5 0 01-7-7l9-9a3 3 0 015 5l-9 9a1 1 0 01-2-2l8-8', smile: 'M12 21a9 9 0 100-18 9 9 0 000 18zM8 14q4 4 8 0M9 9v1M15 9v1', more: 'M12 5v1M12 12v1M12 19v1', menu: 'M4 6h16M4 12h16M4 18h16' };
+var P = { phone: 'M5 4h4l2 5-3 2a12 12 0 005 5l2-3 5 2v4C10 20 4 13 5 4z', cam: 'M3 7h12v10H3zM15 11l6-4v10l-6-4', home: 'M3 11l9-8 9 8M5 10v11h14V10', back: 'M9 5l7 7-7 7', chat: 'M4 5h16v11H10l-6 4z', user: 'M12 12a4 4 0 100-8 4 4 0 000 8zM4 21c0-8 16-8 16 0', gear: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4', flag: 'M5 21V4h13l-3 4 3 4H5', pen: 'M4 20l4-1L20 7l-3-3L5 16z', send: 'M20 12L4 4l3 8-3 8zM7 12h13', clip: 'M19 11l-8 8a5 5 0 01-7-7l9-9a3 3 0 015 5l-9 9a1 1 0 01-2-2l8-8', smile: 'M12 21a9 9 0 100-18 9 9 0 000 18zM8 14q4 4 8 0M9 9v1M15 9v1', more: 'M12 5v1M12 12v1M12 19v1', menu: 'M4 6h16M4 12h16M4 18h16' };
 function ic(n) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="' + P[n] + '"/></svg>'; }
 function btn(a, t, v, c) { return '<button data-mx="' + a + '" data-v="' + (v == null ? '' : v) + '" class="' + (c || '') + '">' + t + '</button>'; }
 function name(id) { var c = S.c[id]; return esc(c.n) + (+id === 0 || c.v ? TICK : ''); }
 function hm(t) { return new Date(t).toLocaleTimeString('fa-IR', { hour: '2-digit', minute: '2-digit' }); }
 function day(t) { return new Date(t).toLocaleDateString('fa-IR', { month: 'long', day: 'numeric' }); }
-function av(id) { return '<span class="av' + (S.c[id] && S.c[id].on ? ' on' : '') + '" style="background:hsl(' + ((parseInt(String(id).replace(/\D/g, ''), 10) || 0) % 360 * 67 + 260) % 360 + ',60%,52%)">' + (+id === 0 ? ic('chat') : esc(S.c[id].n.charAt(0).toUpperCase())) + '</span>'; }
+function av(id) { var ph = id === me.id ? me.photo : S.c[id] && S.c[id].p && S.c[id].p.photo; if (ph) return '<span class="av' + (S.c[id] && S.c[id].on ? ' on' : '') + '"><img src="' + esc(ph) + '"></span>'; return '<span class="av' + (S.c[id] && S.c[id].on ? ' on' : '') + '" style="background:hsl(' + ((parseInt(String(id).replace(/\D/g, ''), 10) || 0) % 360 * 67 + 260) % 360 + ',60%,52%)">' + (+id === 0 ? ic('chat') : esc(S.c[id].n.charAt(0).toUpperCase())) + '</span>'; }
 function item(a, v, pic, title, sub, side) { return btn(a, pic + '<span class="tx"><b>' + title + '</b><small>' + sub + '</small></span>' + (side || ''), v, 'row'); }
 function head(title, left, right) { return '<div class="mh">' + left + '<span class="ti">' + title + '</span>' + (right || '') + '</div>'; }
 function filter() { var q = query.toLowerCase(); [].forEach.call(box.querySelectorAll('.ml .row'), function (r) { r.style.display = r.textContent.toLowerCase().indexOf(q) < 0 ? 'none' : ''; }); }
 function home() {
   var ids = Object.keys(S.c).filter(function (id) { return !(me.admin && +id === 0); }).sort(function (a, b) { return (S.c[b].pin || 0) - (S.c[a].pin || 0) || last(b) - last(a); }), body;
-  if (tab === 'chat') body = ids.filter(function (id) { return flt === 'all' || (flt === 'new' ? S.c[id].u : S.c[id].sup); }).map(function (id) { var c = S.c[id], m = c.m[c.m.length - 1]; return item('open', id, av(id), name(id), esc(m ? (m.me ? 'شما: ' : '') + (m.t || (m.img ? '🖼 عکس' : '📎 پیوست')) : 'برای شروع گفتگو بزنید'), '<span class="sd">' + (m ? hm(m.at) : '') + (c.u ? '<i>' + (+c.u).toLocaleString('fa-IR') + '</i>' : '') + '</span>'); }).join('') || '<p>گفتگویی نیست</p>';
+  if (tab === 'chat') body = ids.filter(function (id) { if (flt === 'arch') return S.c[id].arch; if (S.c[id].arch) return false; return flt === 'all' || (flt === 'new' ? S.c[id].u : S.c[id].sup); }).map(function (id) { var c = S.c[id], m = c.m[c.m.length - 1]; return item('open', id, av(id), name(id), esc(m ? (m.me ? 'شما: ' : '') + (m.t || (m.img ? '🖼 عکس' : '📎 پیوست')) : 'برای شروع گفتگو بزنید'), '<span class="sd">' + (m ? hm(m.at) : '') + (c.u ? '<i>' + (+c.u).toLocaleString('fa-IR') + '</i>' : '') + '</span>'); }).join('') || '<p>گفتگویی نیست</p>';
   else if (tab === 'people') body = item('new', '', '<span class="av">' + ic('pen') + '</span>', 'افزودن مخاطب', 'با نام کاربری پیدا کنید') + item('invite', '', '<span class="av">' + ic('user') + '</span>', 'دعوت دوستان', 'کپی متن دعوت') + ids.filter(function (id) { return +id; }).map(function (id) { return item('open', id, av(id), name(id), '@' + esc(S.c[id].n)); }).join('');
-  else if (tab === 'set') body = '<div class="mx-set-profile">' + av(me.id) + '<span><b>' + esc(me.name || me.username) + '</b><small dir="ltr">@' + esc(me.username) + '</small></span>' + btn('copyme', 'کپی') + '</div>' + [['sProfile', 'user', 'ویرایش پروفایل', 'درباره من'], ['sUser', 'pen', 'نام کاربری', '@' + esc(me.username)], ['sPrivacy', 'gear', 'حریم خصوصی', 'آخرین بازدید و آنلاین بودن'], ['sNotif', 'flag', 'اعلان‌ها', 'اجازه اعلان دستگاه'], ['sLook', 'smile', 'ظاهر گفتگو', 'رنگ و اندازه متن'], ['wipe', 'menu', 'داده‌ها', 'پاک کردن حافظه موقت']].map(function (x) { return item(x[0], '', '<span class="av">' + ic(x[1]) + '</span>', x[2], x[3]); }).join('') + (me.admin ? '' : item('open', 0, av(0), 'ارتباط با پشتیبانی', 'مشکلات و درخواست تیک آبی'));
+  else if (tab === 'set') body = '<div class="mx-set-profile">' + av(me.id) + '<span><b>' + esc(me.name || me.username) + '</b><small dir="ltr">@' + esc(me.username) + '</small></span>' + btn('copyme', 'کپی') + btn('photoSet', 'عکس') + '</div>' + [['sProfile', 'user', 'ویرایش پروفایل', 'درباره من'], ['sUser', 'pen', 'نام کاربری', '@' + esc(me.username)], ['sPrivacy', 'gear', 'حریم خصوصی', 'آخرین بازدید و آنلاین بودن'], ['sNotif', 'flag', 'اعلان‌ها', 'اجازه اعلان دستگاه'], ['sLook', 'smile', 'ظاهر گفتگو', 'رنگ و اندازه متن'], ['wipe', 'menu', 'داده‌ها', 'پاک کردن حافظه موقت']].map(function (x) { return item(x[0], '', '<span class="av">' + ic(x[1]) + '</span>', x[2], x[3]); }).join('') + (me.admin ? '' : item('open', 0, av(0), 'ارتباط با پشتیبانی', 'مشکلات و درخواست تیک آبی'));
   else body = $('mxl') ? $('mxl').innerHTML : '';
   var tabs = [['chat', 'گفتگوها', 'chat'], ['people', 'مخاطبین', 'user']].concat(me.admin ? [['rep', 'گزارش‌ها', 'flag']] : [], [['set', 'تنظیمات', 'gear']]);
-  return head({ chat: 'کوکو پیام‌رسان', people: 'مخاطبین', set: 'تنظیمات', rep: 'گزارش‌ها' }[tab], btn('close', ic('back'))) +
+  return head({ chat: 'کوکو پیام‌رسان', people: 'مخاطبین', set: 'تنظیمات', rep: 'گزارش‌ها' }[tab], btn('close', ic('back')), btn('aiHome', ic('home') + '<small>هوش مصنوعی</small>', '', 'hm')) +
     (tab === 'chat' || tab === 'people' ? '<div class="sr"><input id="mxq" placeholder="جستجو…" value="' + esc(query) + '"></div>' : '') +
-    (tab === 'chat' ? '<div class="chips">' + [['all', 'همه'], ['new', 'خوانده‌نشده'], ['sup', 'پشتیبانی']].filter(function (f) { return me.admin || f[0] !== 'sup'; }).map(function (f) { return btn('filter', f[1], f[0], flt === f[0] ? 'on' : ''); }).join('') + '</div>' : '') +
-    '<div class="ml" id="' + (tab === 'rep' ? 'mxl' : 'mxh') + '">' + body + '</div>' + (tab === 'chat' ? btn('new', ic('pen'), '', 'fab') : '') +
+    (tab === 'chat' ? '<div class="chips">' + [['all', 'همه'], ['new', 'خوانده‌نشده'], ['arch', 'بایگانی'], ['sup', 'پشتیبانی']].filter(function (f) { return me.admin || f[0] !== 'sup'; }).map(function (f) { return btn('filter', f[1], f[0], flt === f[0] ? 'on' : ''); }).join('') + '</div>' : '') +
+    (tab === 'chat' ? stories() : '') + '<div class="ml" id="' + (tab === 'rep' ? 'mxl' : 'mxh') + '">' + body + '</div>' + (tab === 'chat' ? btn('new', ic('pen'), '', 'fab') : '') +
     '<div class="mn">' + tabs.map(function (t) { return btn(t[0] === 'rep' ? 'reports' : 'tab', ic(t[2]) + '<small>' + t[1] + '</small>', t[0], tab === t[0] ? 'on' : ''); }).join('') + '</div>';
 }
 function room() {
   var c = S.c[cur], prev = ''; c.u = 0;
-  var h = head(btn('profile', av(cur) + '<span class="tx"><b>' + name(cur) + '</b><small>' + (c.g ? (c.g.ch ? 'کانال · ' : 'گروه · ') + c.g.m.length.toLocaleString('fa-IR') + ' عضو' : +cur === 0 ? 'ربات پشتیبانی' : seen(c.p)) + '</small></span>', '', 'who'), btn('back', ic('back')), btn('more', ic('more'))) + '<div class="msgs" id="mxm">';
+  var h = head(btn('profile', av(cur) + '<span class="tx"><b>' + name(cur) + '</b><small>' + (c.g ? (c.g.ch ? 'کانال · ' : 'گروه · ') + c.g.m.length.toLocaleString('fa-IR') + ' عضو' : +cur === 0 ? 'ربات پشتیبانی' : seen(c.p)) + '</small></span>', '', 'who'), btn('back', ic('back')), (+cur && !c.g ? btn('call', ic('phone'), 0) + btn('call', ic('cam'), 1) : '') + btn('more', ic('more'))) + '<div class="msgs" id="mxm">';
   c.m.forEach(function (m, i) {
     var d = day(m.at); if (d !== prev) h += '<div class="dy">' + (prev = d) + '</div>';
     h += '<div class="b' + (m.me ? ' me' : '') + '" data-mx="msg" data-v="' + i + '">' + (m.img ? '<button type="button" class="mx-photo" data-mx="photo" data-v="' + i + '" aria-label="نمایش تمام صفحه تصویر"><img src="' + esc(m.img) + '" alt="تصویر ارسال‌شده"></button>' : '') + media(m) + (m.fw ? '<i class="fw">هدایت‌شده</i>' : '') + (c.g && !m.me ? '<i class="fw">' + esc(m.who) + '</i>' : '') + esc(m.t || '') + '<small>' + (m.ed ? 'ویرایش‌شده · ' : '') + hm(m.at) + (m.me ? (m.delivery === 'read' ? ' <em>✓✓</em>' : m.delivery === 'delivered' ? ' ✓✓' : ' ✓') : '') + '</small></div>';
@@ -135,7 +201,18 @@ function seen(u) {
 function settings(body) { return api('POST', '/api/msgr/settings', body); }
 function more(a, v) {
   var c = cur === null ? null : S.c[cur], m = c && c.m[v];
-  if (a === 'msg') { if (window.event && /^(AUDIO|VIDEO|A)$/.test(window.event.target.tagName)) return true; sheet(btn('copy', 'کپی', v) + btn('reply', 'پاسخ', v) + btn('fwd', 'هدایت', v) + (m.me && m.cid ? btn('edit', 'ویرایش', v) + btn('delall', 'حذف برای همه', v) : '') + btn('del', 'حذف از دستگاه من', v) + (!m.me && m.from ? btn('rep', 'گزارش', v) : '')); }
+  if (a === 'call') startCall(+cur, v === '1');
+  else if (a === 'accept') accept();
+  else if (a === 'hang') hang(true);
+  else if (a === 'mic' && call && call.st) call.st.getAudioTracks().forEach(function (t) { t.enabled = !t.enabled; toast(t.enabled ? 'میکروفن روشن' : 'میکروفن قطع'); });
+  else if (a === 'story') postStory();
+  else if (a === 'see') viewPhoto(S.st[v].img);
+  else if (a === 'arch') { c.arch = !c.arch; save(); shut(); cur = null; draw(); }
+  else if (a === 'members') sheet(c.g.m.filter(function (id) { return id !== me.id; }).map(function (id) { return btn('kick', 'حذف ' + esc(S.c[id] ? S.c[id].n : 'کاربر ' + id), id); }).join('') + '<input id="mxadd" dir="ltr" placeholder="username">' + btn('addm', 'افزودن عضو', '', 'go'));
+  else if (a === 'kick') regroup(c.g.m.filter(function (id) { return id !== +v; }));
+  else if (a === 'addm') api('GET', '/api/msgr/find?u=' + encodeURIComponent($('mxadd').value.trim())).then(function (u) { if (c.g.m.indexOf(u.id) < 0) regroup(c.g.m.concat(u.id)); }, fail);
+  else if (a === 'photoSet') { var f = $('rf'); f.onchange = function () { var file = this.files[0]; this.value = ''; if (!file) return; var im = new Image(); im.onload = function () { var cv = document.createElement('canvas'), n = Math.min(im.width, im.height); cv.width = cv.height = 128; cv.getContext('2d').drawImage(im, (im.width - n) / 2, (im.height - n) / 2, n, n, 0, 0, 128, 128); var d = cv.toDataURL('image/jpeg', .75); settings({ photo: d }).then(function () { me.photo = d; draw(); }, fail); }; im.src = URL.createObjectURL(file); }; f.click(); }
+  else if (a === 'msg') { if (window.event && /^(AUDIO|VIDEO|A)$/.test(window.event.target.tagName)) return true; sheet(btn('copy', 'کپی', v) + btn('reply', 'پاسخ', v) + btn('fwd', 'هدایت', v) + (m.me && m.cid ? btn('edit', 'ویرایش', v) + btn('delall', 'حذف برای همه', v) : '') + btn('del', 'حذف از دستگاه من', v) + (!m.me && m.from ? btn('rep', 'گزارش', v) : '')); }
   else if (a === 'edit') { editing = { id: cur, cid: m.cid }; shut(); $('mxi').value = m.t; $('mxi').focus(); toast('متن را اصلاح و ارسال کنید'); }
   else if (a === 'send' && editing && editing.id === cur) { var t = $('mxi').value.trim(), ref = editing.cid; if (t) deliver(cur, { kind: 'edit', ref: ref, text: t }).then(function () { c.m.forEach(function (x) { if (x.cid === ref) { x.t = t; x.ed = 1; } }); editing = null; $('mxi').value = ''; save(); draw(); }, fail); }
   else if (a === 'delall') deliver(cur, { kind: 'del', ref: m.cid }).then(function () { c.m.splice(v, 1); shut(); save(); draw(); }, fail);
@@ -145,7 +222,7 @@ function more(a, v) {
   else if (a === 'voice') voice();
   else if (a === 'newg' || a === 'newc') sheet('<input id="mxgn" maxlength="40" placeholder="' + (a === 'newg' ? 'نام گروه' : 'نام کانال') + '"><input id="mxgm" dir="ltr" placeholder="user1, user2">' + btn('mk', 'ساختن', a === 'newc' ? 1 : 0, 'go'));
   else if (a === 'mk') makeGroup(v === '1');
-  else if (a === 'profile' && c.g) sheet('<div class="pf">' + av(cur) + '<b>' + esc(c.n) + '</b><small>' + (c.g.ch ? 'کانال' : 'گروه') + ' · ' + c.g.m.length.toLocaleString('fa-IR') + ' عضو</small></div>' + btn('pin', c.pin ? 'برداشتن سنجاق' : 'سنجاق'));
+  else if (a === 'profile' && c.g) sheet('<div class="pf">' + av(cur) + '<b>' + esc(c.n) + '</b><small>' + (c.g.ch ? 'کانال' : 'گروه') + ' · ' + c.g.m.length.toLocaleString('fa-IR') + ' عضو</small></div>' + (c.g.o === me.id ? btn('members', 'مدیریت اعضا') : '') + btn('arch', c.arch ? 'خروج از بایگانی' : 'بایگانی') + btn('pin', c.pin ? 'برداشتن سنجاق' : 'سنجاق'));
   else if (a === 'profile') { var u = c.p || {}; sheet('<div class="pf">' + av(cur) + '<b>' + name(cur) + '</b><small>' + (+cur ? seen(c.p) : 'پشتیبانی رسمی') + '</small>' + (u.username ? '<small dir="ltr">@' + esc(u.username) + '</small>' : '') + '<p>' + esc(u.bio || '') + '</p></div>' + (u.username ? btn('copyu', 'کپی نام کاربری', u.username) : '') + btn('pin', c.pin ? 'برداشتن سنجاق' : 'سنجاق گفتگو')); }
   else if (a === 'copyu') copyText('@' + v);
   else if (a === 'pin') { c.pin = c.pin ? 0 : 1; save(); shut(); }
@@ -170,7 +247,7 @@ function extra(a, v) {
   else if (a === 'put') { $('mxi').value += v; }
   else if (a === 'copyme') copyText('@' + me.username);
   else if (a === 'invite') copyText('بیا در کوکو گفتگو کنیم: ' + location.origin + ' | نام کاربری من: @' + me.username);
-  else if (a === 'more') sheet((+cur ? btn('repu', 'گزارش کاربر') : '') + btn('clear', 'پاک کردن تاریخچه') + (me.admin && +cur ? btn('verify', 'اعطای تیک آبی') + btn('limit', 'محدودیت دسترسی', cur) : ''));
+  else if (a === 'more') sheet((+cur ? btn('repu', 'گزارش کاربر') : '') + btn('clear', 'پاک کردن تاریخچه') + btn('arch', S.c[cur].arch ? 'خروج از بایگانی' : 'بایگانی') + (me.admin && +cur ? btn('verify', 'اعطای تیک آبی') + btn('limit', 'محدودیت دسترسی', cur) : ''));
   else if (a === 'repu') { report(+cur, 'گزارش کاربر @' + S.c[cur].n); shut(); }
   else if (a === 'clear') { S.c[cur].cut = Date.now(); S.c[cur].m = []; S.c[cur].started = 0; shut(); save(); draw(); }
   else if (a === 'wipe') sheet('<p>همه گفتگوها از این دستگاه پاک شود؟</p>' + btn('wipeok', 'بله، پاک کن'));
@@ -300,7 +377,7 @@ setInterval(function () {
 }, 1000);
 setInterval(function () {
   if (!document.hidden && window.ME) { if (me && me.id === ME.id) poll(); else load().catch(function () { }); }
-}, 20000);
+}, 7000);
 // پس از بازگشت از پس‌زمینه، دریافت صف فوراً از سر گرفته می‌شود.
 document.addEventListener('visibilitychange', function () { if (!document.hidden && window.ME) { if (me && me.id === ME.id) poll(); else load().then(poll).catch(function () {}); } });
 window.addEventListener('online', function () { if (window.ME && me && me.id === ME.id) poll(); });
