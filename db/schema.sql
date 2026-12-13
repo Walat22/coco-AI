@@ -211,10 +211,7 @@ CREATE INDEX IF NOT EXISTS dm_conversation_order_idx ON dm_messages(conversation
 CREATE INDEX IF NOT EXISTS dm_recipient_unread_idx ON dm_messages(recipient_id,read_at,id);
 CREATE INDEX IF NOT EXISTS dm_sender_recipient_idx ON dm_messages(sender_id,recipient_id,id);
 -- انتقال پیام‌های هنوز موجود در صف قدیمی به تاریخچه دائمی، بدون تکثیر در اجرای مجدد.
-INSERT INTO dm_messages(conversation_key,sender_id,recipient_id,legacy_mq_id,body,created_at)
-SELECT LEAST(src,dst)::text || ':' || GREATEST(src,dst)::text,src,dst,id,body,created_at FROM mq
-WHERE src IS NOT NULL AND dst IS NOT NULL AND src<>dst
-ON CONFLICT (legacy_mq_id) DO NOTHING;
+DELETE FROM mq WHERE id IN (SELECT legacy_mq_id FROM dm_messages WHERE delivered_at IS NOT NULL AND legacy_mq_id IS NOT NULL);
 CREATE TABLE IF NOT EXISTS reports(id SERIAL PRIMARY KEY, src INT REFERENCES users(id) ON DELETE CASCADE, about INT, text TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen TIMESTAMPTZ;

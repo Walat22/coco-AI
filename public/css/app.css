@@ -495,3 +495,4 @@ body.mx-view-open{overflow:hidden}
 .sw{display:flex;justify-content:space-around}.mxs .sw button{width:42px;height:42px;border-radius:50%}
 #mx .in,.mxs{animation:mxin .25s ease-out}@keyframes mxin{from{opacity:0;transform:translateY(14px)}}
 @media(prefers-reduced-motion:reduce){#mx .in,.mxs{animation:none}}
+#mx .b audio,#mx .b video{display:block;max-width:100%;width:230px}#mx .b a{display:block;color:#fff}#mx .fw{display:block;font-size:12px;opacity:.7;font-style:normal;color:#b9e6ff}.mxs{max-height:80%;overflow:auto}
