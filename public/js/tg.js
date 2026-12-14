@@ -152,6 +152,26 @@ function hang(tell) {
 }
 function signal(x, b) {
   var mine = call && call.id === b.cid;
+  if (b.kind === 'call') {
+    if (mine) { if (call.st && !call.pcs[x.src]) answer(x.src, b.sdp).catch(fail); return; }
+    if (Date.now() - new Date(x.created_at) > 60000) return;
+    if (call) return api('send', { to: x.src, body: { kind: 'end', cid: b.cid } }).catch(fail);
+    call = { id: b.cid, from: x.src, sdp: b.sdp, video: !!b.video, pcs: {}, g: b.g, name: b.g ? b.g.name : x.username };
+    show(); screen(b.video ? 'تماس تصویری ورودی' : 'تماس صوتی ورودی', true); beep(true);
+    if (window.CocoCall) CocoCall.notify('تماس ورودی', call.name);
+    return;
+  }
+  if (!mine) return;
+  var boss = call.g && x.src === call.g.owner;
+  if (b.kind === 'answer' && call.pcs[x.src]) call.pcs[x.src].setRemoteDescription({ type: 'answer', sdp: b.sdp }).catch(fail);
+  else if (b.kind === 'end') { drop(x.src); if (boss || !call.g || !Object.keys(call.pcs).length) hang(false); }
+  else if (b.kind === 'ctl') {
+    var v = el('tg-v' + x.src); if (v && b.cam !== undefined) v.style.opacity = b.cam ? 1 : 0;
+    if (b.ban && boss && call.st) { if (b.ban === 'audio') { call.noAudio = 1; call.st.getAudioTracks().forEach(function (t) { t.enabled = false; }); } else { call.noVideo = 1; camera(false); } alert('مالک ' + (b.ban === 'audio' ? 'صدای' : 'تصویر') + ' اعضا را بست'); }
+  }
+}
+function receive(x) {
+  var b = x.body || {};
   if (/^(call|answer|end|ctl)$/.test(b.kind)) return signal(x, b);
   if (b.kind === 'part') return part(x, b);
   if (b.kind) return;
