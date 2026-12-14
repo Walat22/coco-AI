@@ -35,7 +35,7 @@ r.get('/msgr/find', ah(async (q, res) => {
 // سرور فقط رله است: هر بسته بعد از رسیدن به گیرنده پاک می‌شود (حداکثر ۳۰ روز در صف)
 r.post('/msgr/send', gate, ah(async (q, res) => {
   const b = q.body || {}, to = Number(b.to) === 0 ? (await admin() || {}).id : Number(b.to), p = b.body || {};
-  if (!Number.isSafeInteger(to) || to <= 0 || to === q.user.id || JSON.stringify(p).length > 900000) return res.status(400).json({ error: 'ارسال ممکن نیست (حجم فایل یا گیرنده)' });
+  if (!Number.isSafeInteger(to) || to <= 0 || to === q.user.id || JSON.stringify(p).length > 12000000) return res.status(400).json({ error: 'ارسال ممکن نیست (حجم فایل یا گیرنده)' });
   p.support = Number(b.to) === 0;
   await db.q("DELETE FROM mq WHERE created_at<now()-interval '30 days'");
   await db.q('INSERT INTO mq(src,dst,body) VALUES($1,$2,$3)', [q.user.id, to, JSON.stringify(p)]);
@@ -50,7 +50,7 @@ r.get('/msgr/inbox', ah(async (q, res) => {
        FROM mq m JOIN users u ON u.id=m.src
       WHERE m.dst=$1 AND NOT EXISTS (
         SELECT 1 FROM mq_receipts r WHERE r.message_id=m.id AND r.user_id=$1 AND r.device_id=$3
-      ) ORDER BY m.id ASC LIMIT 50`,
+      ) ORDER BY m.id ASC LIMIT 4`,
     [q.user.id, A.adminEmail(), device]
   );
   res.json({ items });
