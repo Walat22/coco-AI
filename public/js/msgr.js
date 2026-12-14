@@ -10,5 +10,9 @@ document.addEventListener('click', function (e) {
   if (e.target.closest('[data-do="msup"]')) go('sup');
   if (e.target.closest('[data-do="mrep"]')) api('POST', '/api/msgr/report', { text: 'پاسخ هوش مصنوعی: ' + e.target.closest('.m').querySelector('.t').textContent }).then(function () { toast('گزارش ارسال شد'); });
 });
-setInterval(frame, 3000);
+var code = new URLSearchParams(location.search).get('join');
+var t = setInterval(function () {
+  if (!window.ME) return; clearInterval(t);
+  setTimeout(function () { frame(); if (code) { go('msg'); setTimeout(function () { f.contentWindow.cocoJoin && f.contentWindow.cocoJoin(code); }, 4000); } }, code ? 0 : 6000);
+}, 1000);
 })();

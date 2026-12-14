@@ -9,15 +9,56 @@ const admin = () => db.one('SELECT id FROM users WHERE email=$1', [A.adminEmail(
 const has = (u, s) => String(u.blocked || '').split(',').includes(s);
 const gate = (req, res, next) => (has(req.user, 'msg') && Number(req.body && req.body.to) !== 0 ? res.status(403).json({ error: 'دسترسی شما به پیام‌رسان محدود شده است' }) : next());
 r.use('/msgr', A.requireAuth, rateLimit({ windowMs: 60000, max: 600, keyGenerator: (q) => 'm' + q.user.id }));
-r.use('/msgr', (q, res, next) => db.q('UPDATE users SET last_seen=now() WHERE id=$1', [q.user.id]).then(() => next(), next));
+r.use('/msgr', (q, res, next) => q.query.on !== '1' ? next() : db.q('UPDATE users SET last_seen=now() WHERE id=$1', [q.user.id]).then(() => next(), next));
 const ONLINE = "(NOT u.hide_seen AND u.last_seen>now()-interval '45 seconds')";
-r.get('/msgr/peer/:id', ah(async (q, res) => res.json(await db.one(`SELECT u.name,u.username,u.verified,u.bio,u.photo,${ONLINE} AS online,CASE WHEN u.hide_seen THEN NULL ELSE u.last_seen END AS seen FROM users u WHERE u.id=$1`, [+q.params.id || 0]) || {})));
+r.get('/msgr/peer/:id', ah(async (q, res) => res.json(await db.one(`SELECT u.name,u.username,u.verified,u.bio,CASE WHEN u.hide_photo THEN '' ELSE u.photo END AS photo,${ONLINE} AS online,CASE WHEN u.hide_seen THEN NULL ELSE u.last_seen END AS seen FROM users u WHERE u.id=$1`, [+q.params.id || 0]) || {})));
 r.post('/msgr/settings', ah(async (q, res) => {
   const b = q.body || {};
   if (typeof b.bio === 'string') await db.q('UPDATE users SET bio=$1 WHERE id=$2', [b.bio.slice(0, 140), q.user.id]);
   if (typeof b.hide_seen === 'boolean') await db.q('UPDATE users SET hide_seen=$1 WHERE id=$2', [b.hide_seen, q.user.id]);
   if (/^data:image\/jpeg;base64,/.test(b.photo) && b.photo.length < 60000) await db.q('UPDATE users SET photo=$1 WHERE id=$2', [b.photo, q.user.id]);
-  res.json(await db.one('SELECT bio,hide_seen FROM users WHERE id=$1', [q.user.id]));
+  if (typeof b.hide_photo === 'boolean') await db.q('UPDATE users SET hide_photo=$1 WHERE id=$2', [b.hide_photo, q.user.id]);
+  res.json(await db.one('SELECT hide_photo,bio,hide_seen FROM users WHERE id=$1', [q.user.id]));
+}));
+const theme = async () => ((await db.one("SELECT v FROM mcfg WHERE k='theme'")) || {}).v || '0';
+r.post('/msgr/theme', A.requireAdmin, ah(async (q, res) => {
+  await db.q("INSERT INTO mcfg(k,v) VALUES('theme',$1) ON CONFLICT(k) DO UPDATE SET v=$1", [String(Number(q.body.t) || 0)]);
+  res.json({ ok: true });
+}));
+const code = () => require('crypto').randomBytes(9).toString('base64url');
+const group = (id) => db.one('SELECT * FROM mg WHERE id=$1', [Number(id) || 0]);
+r.post('/msgr/group', gate, ah(async (q, res) => {
+  const g = await db.one('INSERT INTO mg(name,ch,owner,code,members) VALUES($1,$2,$3,$4,ARRAY[$3::int]) RETURNING *', [String(q.body.name || 'گروه').slice(0, 40), !!q.body.ch, q.user.id, code()]);
+  res.json(g);
+}));
+r.post('/msgr/join', gate, ah(async (q, res) => {
+  const g = await db.one('UPDATE mg SET members=array_append(array_remove(members,$1::int),$1::int) WHERE code=$2 RETURNING *', [q.user.id, String(q.body.code || '')]);
+  if (!g) return res.status(404).json({ error: 'لینک معتبر نیست' });
+  res.json(g);
+}));
+r.get('/msgr/group/:id', ah(async (q, res) => {
+  const g = await group(q.params.id);
+  if (!g || !g.members.includes(q.user.id)) return res.status(404).json({ error: 'عضو نیستید' });
+  const members = (await db.q('SELECT id,username FROM users WHERE id=ANY($1::int[])', [g.members])).rows;
+  res.json({ id: g.id, name: g.name, ch: g.ch, own: g.owner === q.user.id, owner: g.owner, code: g.owner === q.user.id ? g.code : '', members });
+}));
+r.post('/msgr/group/:id', ah(async (q, res) => {
+  const g = await group(q.params.id), a = q.body.act, v = String(q.body.v || '');
+  if (!g || !g.members.includes(q.user.id)) return res.status(404).json({ error: 'عضو نیستید' });
+  if (a === 'leave' && g.owner !== q.user.id) await db.q('UPDATE mg SET members=array_remove(members,$1::int) WHERE id=$2', [q.user.id, g.id]);
+  else if (g.owner !== q.user.id) return res.status(403).json({ error: 'فقط مالک اجازه دارد' });
+  else if (a === 'name' && v) await db.q('UPDATE mg SET name=$1 WHERE id=$2', [v.slice(0, 40), g.id]);
+  else if (a === 'link') await db.q('UPDATE mg SET code=$1 WHERE id=$2', [code(), g.id]);
+  else if (a === 'kick') await db.q('UPDATE mg SET members=array_remove(members,$1::int) WHERE id=$2 AND owner<>$1::int', [Number(v), g.id]);
+  else if (a === 'leave') await db.q('DELETE FROM mg WHERE id=$1', [g.id]);
+  res.json({ ok: true });
+}));
+r.post('/msgr/gsend/:id', gate, ah(async (q, res) => {
+  const g = await group(q.params.id), p = q.body.body || {};
+  if (!g || !g.members.includes(q.user.id) || (g.ch && g.owner !== q.user.id)) return res.status(403).json({ error: 'اجازه ارسال ندارید' });
+  p.g = { id: g.id, name: g.name, ch: g.ch }; delete p.sup;
+  await db.q('INSERT INTO mq(src,dst,body) SELECT $1,m,$2::jsonb FROM unnest($3::int[]) m WHERE m<>$1', [q.user.id, JSON.stringify(p), g.members]);
+  res.json({ ok: true });
 }));
 r.get('/msgr/me', ah(async (q,res)=>{const a=await admin();res.json({id:q.user.id,username:q.user.username,admin:q.user.is_admin,support_id:a&&a.id||null,name:q.user.name||'',photo:q.user.photo||''});}));
 r.post('/msgr/username', ah(async (q, res) => {
@@ -39,7 +80,7 @@ r.post('/msgr/send', gate, ah(async (q, res) => {
   p.support = Number(b.to) === 0;
   await db.q("DELETE FROM mq WHERE created_at<now()-interval '30 days'");
   await db.q('INSERT INTO mq(src,dst,body) VALUES($1,$2,$3)', [q.user.id, to, JSON.stringify(p)]);
-  if (!p.kind || p.kind === 'call') push.send(to, { title: 'پیام جدید از @' + String(q.user.username || 'کاربر'), body: String(p.text || 'پیوست').slice(0, 100), url: '/?open=msgr&from=' + q.user.id }).catch(() => {});
+  if ((!p.kind) || p.kind === 'call') push.send(to, { title: 'پیام جدید از @' + String(q.user.username || 'کاربر'), body: String(p.text || 'پیوست').slice(0, 100), url: '/?open=msgr&from=' + q.user.id }).catch(() => {});
   res.json({ ok: true });
 }));
 
@@ -53,7 +94,7 @@ r.get('/msgr/inbox', ah(async (q, res) => {
       ) ORDER BY m.id ASC LIMIT 4`,
     [q.user.id, A.adminEmail(), device]
   );
-  res.json({ items });
+  res.json({ theme: await theme(),  items });
 }));
 r.get('/msgr/status', ah(async (q, res) => {
   const ids = String(q.query.ids || '').split(',').map(Number).filter((n) => Number.isSafeInteger(n) && n > 0).slice(0, 50);

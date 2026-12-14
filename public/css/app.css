@@ -505,3 +505,6 @@ body.mx-view-open{overflow:hidden}
 #mxcall{display:none;position:fixed;inset:0;z-index:60;background:#120d26;color:#fff;flex-direction:column;align-items:center;justify-content:flex-end;gap:10px;padding:24px}#mxcall.on{display:flex}
 #mxcall video{position:absolute;object-fit:cover}#vr{inset:0;width:100%;height:100%}#vl{top:16px;left:16px;width:96px;height:130px;border-radius:14px}
 #mxcall b,#mxcall small,#mxcall div{position:relative}#mxcall div{display:flex;gap:16px;margin-top:20px}#mxcall button{border:0;color:#fff;padding:14px 22px;border-radius:30px;background:#ffffff2b}#mxcall .yes{background:#22c55e}#mxcall .no{background:#ef4444}
+
+#nav button .lb{display:inline!important;opacity:1!important;visibility:visible!important;background:none!important;color:inherit!important;-webkit-text-fill-color:currentColor!important}
+#nav button.on{color:#fff!important;background:var(--pr,#6c5cff)!important;text-shadow:0 1px 3px #0008}

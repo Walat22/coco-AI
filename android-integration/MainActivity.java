@@ -40,6 +40,9 @@ public class MainActivity extends Activity {
         catch (Exception e) { fileCb = null; return false; }
         return true;
       }
+      @Override public android.graphics.Bitmap getDefaultVideoPoster() {
+        return android.graphics.Bitmap.createBitmap(1, 1, android.graphics.Bitmap.Config.ARGB_8888);
+      }
       @Override public void onPermissionRequest(final PermissionRequest r) {
         runOnUiThread(() -> {
           if (HOST.equals(r.getOrigin().getHost())) r.grant(r.getResources()); else r.deny();
@@ -72,6 +75,17 @@ public class MainActivity extends Activity {
       AudioManager a = (AudioManager) getSystemService(AUDIO_SERVICE);
       a.setMode(AudioManager.MODE_IN_COMMUNICATION);
       a.setSpeakerphoneOn(on);
+      if (Build.VERSION.SDK_INT >= 31) {
+        int want = on ? android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER : android.media.AudioDeviceInfo.TYPE_BUILTIN_EARPIECE;
+        for (android.media.AudioDeviceInfo d : a.getAvailableCommunicationDevices())
+          if (d.getType() == want) { a.setCommunicationDevice(d); break; }
+      }
+    }
+    @JavascriptInterface public void end() {
+      AudioManager a = (AudioManager) getSystemService(AUDIO_SERVICE);
+      if (Build.VERSION.SDK_INT >= 31) a.clearCommunicationDevice();
+      a.setSpeakerphoneOn(false);
+      a.setMode(AudioManager.MODE_NORMAL);
     }
     @JavascriptInterface public void notify(String title, String text) {
       NotificationManager m = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
