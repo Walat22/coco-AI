@@ -70,7 +70,7 @@ r.get('/auth/google/callback', ah(async (req, res) => {
   if (u.status !== 'active') return res.status(403).send(page('حساب شما مسدود شده است'));
   if (st.lid) { // مرورگر Chrome فقط نتیجه را برای برنامه ثبت می‌کند
     await db.q("UPDATE login_requests SET user_id=$1 WHERE id=$2 AND user_id IS NULL AND created_at>now()-interval '10 minutes'", [u.id, st.lid]);
-    return res.send(page('ورود انجام شد ✓ به برنامه کوکو برگردید'));
+    return res.redirect('coco://auth-complete');
   }
   A.setSession(res, u.id, true);
   res.redirect('/');

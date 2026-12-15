@@ -5,6 +5,17 @@ perms = ['INTERNET','RECORD_AUDIO','CAMERA','MODIFY_AUDIO_SETTINGS','BLUETOOTH_C
 s = man.read_text()
 add = ''.join('<uses-permission android:name="android.permission.%s"/>\n    ' % p for p in perms if p not in s)
 man.write_text(s.replace('<application', add + '<application', 1))
+s = man.read_text()
+deep = '''            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="coco" android:host="auth-complete" />
+            </intent-filter>
+'''
+if 'android:scheme="coco"' not in s:
+    s = s.replace('</activity>', deep + '        </activity>', 1)
+    man.write_text(s)
 d = base / 'java/com/coco/app'
 d.mkdir(parents=True, exist_ok=True)
 shutil.copy('native/CocoAudio.java', d / 'CocoAudio.java')
@@ -13,13 +24,11 @@ shutil.copy('native/CocoAudio.java', d / 'CocoAudio.java')
 import android.os.Build;
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
-import ee.forgr.capacitor.social.login.SocialLoginPlugin;
 import java.util.ArrayList;
 
 public class MainActivity extends BridgeActivity {
   @Override public void onCreate(Bundle b) {
     registerPlugin(CocoAudio.class);
-    registerPlugin(SocialLoginPlugin.class);
     super.onCreate(b);
     ArrayList<String> need = new ArrayList<>();
     need.add("android.permission.RECORD_AUDIO");

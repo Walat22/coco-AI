@@ -88,33 +88,7 @@ var GLOGO = '<svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 
 function afterLogin() { return refresh().then(function () { drawer(); home(); go(ME && ME.profile_done ? 'home' : 'acc'); if (window.CocoAndroid && window.CocoAndroid.postMessage) { try { window.CocoAndroid.postMessage('syncPushToken'); } catch (e) { } } }); }
 function inWebView() { var u = navigator.userAgent; return /Android/.test(u) && (/; wv\)/.test(u) || /Version\/\d+\.\d+/.test(u)); }
 // دکمه Google: داخل WebView/مرورگر داخلی، Chrome باز می‌شود و نتیجه با شناسه یک‌بارمصرف به برنامه برمی‌گردد
-function googleLogin() {
-  if (!inWebView()) { location.href = '/api/auth/google/start'; return; }
-  var C = window.Capacitor;
-  if (!C || typeof C.nativePromise !== 'function' || !CFG.googleClientId) {
-    googleLoginExternal(); return;
-  }
-  $('lw').innerHTML = '<div class="note">در حال آماده‌سازی ورود امن گوگل...</div>';
-  C.nativePromise('SocialLogin', 'initialize', {
-    google: { webClientId: CFG.googleClientId, mode: 'online' }
-  }).then(function () {
-    $('lw').innerHTML = '<div class="note">حساب گوگل خود را انتخاب کنید...</div>';
-    return C.nativePromise('SocialLogin', 'login', {
-      provider: 'google',
-      options: { scopes: ['profile', 'email'], style: 'standard' }
-    });
-  }).then(function (r) {
-    var token = r && r.result && r.result.idToken;
-    if (!token) throw new Error('توکن ورود گوگل دریافت نشد');
-    return api('POST', '/api/auth/google/native', { credential: token });
-  }).then(function () {
-    return afterLogin();
-  }).catch(function (e) {
-    $('lw').innerHTML = '<div class="note">ورود گوگل انجام نشد: ' +
-      esc(e && e.message ? e.message : 'خطای نامشخص') +
-      '</div><button class="btn g" data-do="googlelogin">تلاش دوباره</button>';
-  });
-}
+function googleLogin() { googleLoginExternal(); }
 
 function googleLoginExternal() {
   if (!inWebView()) { location.href = '/api/auth/google/start'; return; }
