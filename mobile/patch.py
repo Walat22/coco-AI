@@ -13,11 +13,13 @@ shutil.copy('native/CocoAudio.java', d / 'CocoAudio.java')
 import android.os.Build;
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
+import ee.forgr.capacitor.social.login.SocialLoginPlugin;
 import java.util.ArrayList;
 
 public class MainActivity extends BridgeActivity {
   @Override public void onCreate(Bundle b) {
     registerPlugin(CocoAudio.class);
+    registerPlugin(SocialLoginPlugin.class);
     super.onCreate(b);
     ArrayList<String> need = new ArrayList<>();
     need.add("android.permission.RECORD_AUDIO");
