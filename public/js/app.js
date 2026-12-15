@@ -95,7 +95,12 @@ function googleLoginExternal() {
   api('POST', '/api/ext-login/start', {}).then(function (j) {
     var u = j.url, intent = 'intent://' + u.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u) + ';end';
     $('lw').innerHTML = '<div class="note">حساب Google را در Chrome انتخاب کنید و سپس به این برنامه برگردید...</div><button class="btn g" data-do="extcancel">لغو</button>';
-    location.href = intent;
+    if (window.Capacitor && window.Capacitor.registerPlugin) {
+      window.Capacitor.registerPlugin('CocoBrowser').open({url: u})
+        .catch(function () { location.href = intent; });
+    } else {
+      location.href = intent;
+    }
     var tries = 0; clearInterval(EXT);
     EXT = setInterval(function () {
       if (++tries > 300) { clearInterval(EXT); $('lw').innerHTML = '<div class="note">زمان انتظار تمام شد؛ دوباره تلاش کنید.</div>'; return; }
