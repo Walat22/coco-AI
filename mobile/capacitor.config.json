@@ -1,0 +1,10 @@
+{
+  "appId": "com.coco.app",
+  "appName": "Coco",
+  "webDir": "www",
+  "server": {
+    "url": "https://coco-ai-13cb.onbelmo.uk",
+    "cleartext": false
+  },
+  "android": { "allowMixedContent": false }
+}

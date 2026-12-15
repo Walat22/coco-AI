@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "302898512106",
+    "project_id": "coco-ai-9f71a",
+    "storage_bucket": "coco-ai-9f71a.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:302898512106:android:82a6b5435c485c4c199793",
+        "android_client_info": {
+          "package_name": "com.app.cocoai"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCo1aSB4wupLznK6_SeNzhJedMofSwBEHQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:302898512106:android:e4c1dc63967b18ff199793",
+        "android_client_info": {
+          "package_name": "com.coco.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCo1aSB4wupLznK6_SeNzhJedMofSwBEHQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:302898512106:android:1b18c82db51bc00c199793",
+        "android_client_info": {
+          "package_name": "com.example.myapp"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCo1aSB4wupLznK6_SeNzhJedMofSwBEHQ"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

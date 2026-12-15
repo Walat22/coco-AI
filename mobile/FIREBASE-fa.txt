@@ -1,0 +1,10 @@
+راه‌اندازی Firebase (اعلان وقتی برنامه بسته است)
+
+۱) console.firebase.google.com ← Create project (نام: Coco) ← Google Analytics را خاموش کنید.
+۲) داخل پروژه: Add app ← Android. نام پکیج دقیقاً:  com.coco.app
+   فایل google-services.json را دانلود کنید و در پوشه mobile همین پروژه (کنار package.json) در GitHub بگذارید.
+۳) Project settings ← Service accounts ← Generate new private key. یک فایل JSON دانلود می‌شود.
+   کل محتوای آن را در بلمو، بخش «محیط»، متغیر زیر بگذارید و بازاستقرار بزنید:
+   FIREBASE_SERVICE_ACCOUNT
+۴) در GitHub ← Actions ← Android APK ← Run workflow. APK جدید را نصب کنید.
+۵) برنامه را باز کنید، وارد شوید و اجازه اعلان را بدهید.

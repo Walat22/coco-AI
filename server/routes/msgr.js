@@ -32,7 +32,7 @@ r.post('/msgr/group', gate, ah(async (q, res) => {
   res.json(g);
 }));
 r.post('/msgr/join', gate, ah(async (q, res) => {
-  const g = await db.one('UPDATE mg SET members=array_append(array_remove(members,$1::int),$1::int) WHERE code=$2 RETURNING *', [q.user.id, String(q.body.code || '')]);
+  const g = await db.one('UPDATE mg SET members=array_append(array_remove(members,$1::int),$1::int) WHERE (code=$2 OR (pub AND id=$3)) RETURNING *', [q.user.id, String(q.body.code || '-'), Number(q.body.id) || 0]);
   if (!g) return res.status(404).json({ error: 'لینک معتبر نیست' });
   res.json(g);
 }));
@@ -40,7 +40,7 @@ r.get('/msgr/group/:id', ah(async (q, res) => {
   const g = await group(q.params.id);
   if (!g || !g.members.includes(q.user.id)) return res.status(404).json({ error: 'عضو نیستید' });
   const members = (await db.q('SELECT id,username FROM users WHERE id=ANY($1::int[])', [g.members])).rows;
-  res.json({ id: g.id, name: g.name, ch: g.ch, own: g.owner === q.user.id, owner: g.owner, code: g.owner === q.user.id ? g.code : '', members });
+  res.json({ id: g.id, name: g.name, ch: g.ch, own: g.owner === q.user.id, owner: g.owner, pub: g.pub, code: g.owner === q.user.id ? g.code : '', members });
 }));
 r.post('/msgr/group/:id', ah(async (q, res) => {
   const g = await group(q.params.id), a = q.body.act, v = String(q.body.v || '');
@@ -48,6 +48,8 @@ r.post('/msgr/group/:id', ah(async (q, res) => {
   if (a === 'leave' && g.owner !== q.user.id) await db.q('UPDATE mg SET members=array_remove(members,$1::int) WHERE id=$2', [q.user.id, g.id]);
   else if (g.owner !== q.user.id) return res.status(403).json({ error: 'فقط مالک اجازه دارد' });
   else if (a === 'name' && v) await db.q('UPDATE mg SET name=$1 WHERE id=$2', [v.slice(0, 40), g.id]);
+  else if (a === 'pub') await db.q('UPDATE mg SET pub=$1 WHERE id=$2', [!!v, g.id]);
+  else if (a === 'add') await db.q('UPDATE mg SET members=array_append(array_remove(members,$1::int),$1::int) WHERE id=$2', [Number(v), g.id]);
   else if (a === 'link') await db.q('UPDATE mg SET code=$1 WHERE id=$2', [code(), g.id]);
   else if (a === 'kick') await db.q('UPDATE mg SET members=array_remove(members,$1::int) WHERE id=$2 AND owner<>$1::int', [Number(v), g.id]);
   else if (a === 'leave') await db.q('DELETE FROM mg WHERE id=$1', [g.id]);
@@ -58,6 +60,23 @@ r.post('/msgr/gsend/:id', gate, ah(async (q, res) => {
   if (!g || !g.members.includes(q.user.id) || (g.ch && g.owner !== q.user.id)) return res.status(403).json({ error: 'اجازه ارسال ندارید' });
   p.g = { id: g.id, name: g.name, ch: g.ch }; delete p.sup;
   await db.q('INSERT INTO mq(src,dst,body) SELECT $1,m,$2::jsonb FROM unnest($3::int[]) m WHERE m<>$1', [q.user.id, JSON.stringify(p), g.members]);
+  res.json({ ok: true });
+}));
+r.get('/msgr/lookup', ah(async (q, res) => {
+  const v = String(q.query.u || '').trim().replace(/^@/, '').toLowerCase();
+  const u = await db.one(v.includes('@') ? 'SELECT id,username,verified FROM users WHERE lower(email)=$1' : 'SELECT id,username,verified FROM users WHERE lower(username)=$1', [v]);
+  if (!u) return res.status(404).json({ error: 'این کاربر در کوکو حساب ندارد' });
+  if (!u.username) return res.status(404).json({ error: 'این کاربر هنوز نام کاربری نساخته' });
+  res.json(u);
+}));
+r.get('/msgr/search', ah(async (q, res) => {
+  const t = '%' + String(q.query.q || '').replace(/[%_]/g, '') + '%';
+  res.json({ items: (await db.q('SELECT id,name,ch,cardinality(members) n FROM mg WHERE pub AND ch=$1 AND name ILIKE $2 ORDER BY n DESC LIMIT 20', [q.query.k === 'c', t])).rows });
+}));
+r.post('/msgr/fcm', ah(async (q, res) => {
+  const t = String(q.body.token || '').slice(0, 400);
+  if (t.length < 20) return res.status(400).json({ error: 'توکن نامعتبر' });
+  await db.q('INSERT INTO fcm_tokens(token,user_id) VALUES($1,$2) ON CONFLICT(token) DO UPDATE SET user_id=$2', [t, q.user.id]);
   res.json({ ok: true });
 }));
 r.get('/msgr/me', ah(async (q,res)=>{const a=await admin();res.json({id:q.user.id,username:q.user.username,admin:q.user.is_admin,support_id:a&&a.id||null,name:q.user.name||'',photo:q.user.photo||''});}));
@@ -80,7 +99,7 @@ r.post('/msgr/send', gate, ah(async (q, res) => {
   p.support = Number(b.to) === 0;
   await db.q("DELETE FROM mq WHERE created_at<now()-interval '30 days'");
   await db.q('INSERT INTO mq(src,dst,body) VALUES($1,$2,$3)', [q.user.id, to, JSON.stringify(p)]);
-  if ((!p.kind) || p.kind === 'call') push.send(to, { title: 'پیام جدید از @' + String(q.user.username || 'کاربر'), body: String(p.text || 'پیوست').slice(0, 100), url: '/?open=msgr&from=' + q.user.id }).catch(() => {});
+  if ((!p.kind) || p.kind === 'call') { const n = { title: p.kind === 'call' ? 'تماس ورودی از @' + String(q.user.username || 'کاربر') : 'پیام جدید از @' + String(q.user.username || 'کاربر'), body: String(p.text || 'پیوست').slice(0, 100), url: '/?open=msgr&from=' + q.user.id }; push.send(to, n).catch(() => {}); require('../fcm').send(to, n).catch(() => {}); }
   res.json({ ok: true });
 }));
 

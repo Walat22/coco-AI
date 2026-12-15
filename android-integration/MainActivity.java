@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
       need.add(Manifest.permission.RECORD_AUDIO);
       need.add(Manifest.permission.CAMERA);
       if (Build.VERSION.SDK_INT >= 33) need.add("android.permission.POST_NOTIFICATIONS");
+      if (Build.VERSION.SDK_INT >= 31) need.add("android.permission.BLUETOOTH_CONNECT");
       requestPermissions(need.toArray(new String[0]), 7);
     }
     web.loadUrl("https://" + HOST);
@@ -81,10 +82,38 @@ public class MainActivity extends Activity {
           if (d.getType() == want) { a.setCommunicationDevice(d); break; }
       }
     }
+    @JavascriptInterface public void bluetooth() {
+      AudioManager a = (AudioManager) getSystemService(AUDIO_SERVICE);
+      a.setMode(AudioManager.MODE_IN_COMMUNICATION);
+      if (Build.VERSION.SDK_INT >= 31) {
+        for (android.media.AudioDeviceInfo d : a.getAvailableCommunicationDevices())
+          if (d.getType() == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO || d.getType() == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET) { a.setCommunicationDevice(d); return; }
+      } else { a.startBluetoothSco(); a.setBluetoothScoOn(true); }
+    }
+    @JavascriptInterface public void auto() {
+      AudioManager a = (AudioManager) getSystemService(AUDIO_SERVICE);
+      boolean bt = false;
+      if (Build.VERSION.SDK_INT >= 31) {
+        for (android.media.AudioDeviceInfo d : a.getAvailableCommunicationDevices())
+          if (d.getType() == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO || d.getType() == android.media.AudioDeviceInfo.TYPE_BLE_HEADSET) bt = true;
+      } else bt = a.isBluetoothScoAvailableOffCall() && a.isBluetoothA2dpOn();
+      if (bt) bluetooth(); else speaker(false);
+    }
+    private android.media.Ringtone rt;
+    @JavascriptInterface public void ring(boolean on) {
+      runOnUiThread(() -> {
+        if (rt != null) { rt.stop(); rt = null; }
+        if (!on) return;
+        rt = android.media.RingtoneManager.getRingtone(MainActivity.this, android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_RINGTONE));
+        if (Build.VERSION.SDK_INT >= 28) rt.setLooping(true);
+        rt.play();
+      });
+    }
     @JavascriptInterface public void end() {
       AudioManager a = (AudioManager) getSystemService(AUDIO_SERVICE);
       if (Build.VERSION.SDK_INT >= 31) a.clearCommunicationDevice();
       a.setSpeakerphoneOn(false);
+      try { a.stopBluetoothSco(); a.setBluetoothScoOn(false); } catch (Exception ignored) {}
       a.setMode(AudioManager.MODE_NORMAL);
     }
     @JavascriptInterface public void notify(String title, String text) {
