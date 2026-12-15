@@ -95,9 +95,10 @@ function googleLoginExternal() {
   api('POST', '/api/ext-login/start', {}).then(function (j) {
     var u = j.url, intent = 'intent://' + u.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u) + ';end';
     $('lw').innerHTML = '<div class="note">حساب Google را در Chrome انتخاب کنید و سپس به این برنامه برگردید...</div><button class="btn g" data-do="extcancel">لغو</button>';
-    if (window.Capacitor && window.Capacitor.registerPlugin) {
-      window.Capacitor.registerPlugin('CocoBrowser').open({url: u})
-        .catch(function () { location.href = intent; });
+    if (window.CocoBrowser && window.CocoBrowser.openExternal) {
+      window.CocoBrowser.openExternal(u);
+    } else {
+      toast('امکان بازکردن مرورگر در این نسخه وجود ندارد');
     } else {
       location.href = intent;
     }

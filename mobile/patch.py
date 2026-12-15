@@ -19,46 +19,21 @@ if 'android:scheme="coco"' not in s:
 d = base / 'java/com/coco/app'
 d.mkdir(parents=True, exist_ok=True)
 shutil.copy('native/CocoAudio.java', d / 'CocoAudio.java')
+shutil.copy('native/CocoBrowserBridge.java', d / 'CocoBrowserBridge.java')
 (d / 'MainActivity.java').write_text('''package com.coco.app;
 import android.os.Build;
 import android.os.Bundle;
-import android.content.Intent;
-import android.net.Uri;
+import android.webkit.WebView;
 import com.getcapacitor.BridgeActivity;
-import com.getcapacitor.Plugin;
-import com.getcapacitor.PluginCall;
-import com.getcapacitor.PluginMethod;
-import com.getcapacitor.annotation.CapacitorPlugin;
 import java.util.ArrayList;
-
-@CapacitorPlugin(name = "CocoBrowser")
-class CocoBrowserPlugin extends Plugin {
-  @PluginMethod
-  public void open(PluginCall call) {
-    String url = call.getString("url");
-    if (url == null || !url.startsWith("https://")) {
-      call.reject("Invalid URL");
-      return;
-    }
-    try {
-      Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-      i.setPackage("com.android.chrome");
-      getContext().startActivity(i);
-      call.resolve();
-    } catch (Exception e) {
-      try {
-        getContext().startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
-        call.resolve();
-      } catch (Exception ex) { call.reject("Browser unavailable", ex); }
-    }
-  }
-}
 
 public class MainActivity extends BridgeActivity {
   @Override public void onCreate(Bundle b) {
     registerPlugin(CocoAudio.class);
-    registerPlugin(CocoBrowserPlugin.class);
     super.onCreate(b);
+    getBridge().getWebView().addJavascriptInterface(
+      new CocoBrowserBridge(this), "CocoBrowser"
+    );
     ArrayList<String> need = new ArrayList<>();
     need.add("android.permission.RECORD_AUDIO");
     need.add("android.permission.CAMERA");
