@@ -21,6 +21,11 @@ jobs:
       - run: if [ -f google-services.json ]; then cp google-services.json android/app/; fi
 
       - run: npx cap sync android
+      - name: Verify native plugins
+        run: |
+          npx cap ls android
+          grep -q "capgo-capacitor-social-login" android/capacitor.settings.gradle
+          grep -q "capgo-capacitor-social-login" android/app/capacitor.build.gradle
       - run: ./gradlew assembleDebug
         working-directory: mobile/android
       - uses: actions/upload-artifact@v4
