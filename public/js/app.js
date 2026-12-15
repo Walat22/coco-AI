@@ -91,23 +91,45 @@ function inWebView() { var u = navigator.userAgent; return /Android/.test(u) && 
 function googleLogin() { googleLoginExternal(); }
 
 function googleLoginExternal() {
-  if (!inWebView()) { location.href = '/api/auth/google/start'; return; }
+  if (!inWebView()) {
+    location.href = '/api/auth/google/start';
+    return;
+  }
+
   api('POST', '/api/ext-login/start', {}).then(function (j) {
-    var u = j.url, intent = 'intent://' + u.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u) + ';end';
-    $('lw').innerHTML = '<div class="note">حساب Google را در Chrome انتخاب کنید و سپس به این برنامه برگردید...</div><button class="btn g" data-do="extcancel">لغو</button>';
+    var u = j.url;
+    var intent = 'intent://' + u.replace(/^https?:\/\//, '') +
+      '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' +
+      encodeURIComponent(u) + ';end';
+
+    $('lw').innerHTML =
+      '<div class="note">حساب Google را در Chrome انتخاب کنید و سپس به این برنامه برگردید...</div>' +
+      '<button class="btn g" data-do="extcancel">لغو</button>';
+
+    var tries = 0;
+    clearInterval(EXT);
+    EXT = setInterval(function () {
+      if (++tries > 300) {
+        clearInterval(EXT);
+        $('lw').innerHTML = '<div class="note">زمان انتظار تمام شد؛ دوباره تلاش کنید.</div>';
+        return;
+      }
+      api('GET', '/api/ext-login/poll?lid=' + j.lid).then(function (p) {
+        if (p.ok) {
+          clearInterval(EXT);
+          afterLogin();
+        }
+      }).catch(function () {});
+    }, 2000);
+
     if (window.CocoBrowser && window.CocoBrowser.openExternal) {
       window.CocoBrowser.openExternal(u);
     } else {
-      toast('امکان بازکردن مرورگر در این نسخه وجود ندارد');
-    } else {
       location.href = intent;
     }
-    var tries = 0; clearInterval(EXT);
-    EXT = setInterval(function () {
-      if (++tries > 300) { clearInterval(EXT); $('lw').innerHTML = '<div class="note">زمان انتظار تمام شد؛ دوباره تلاش کنید.</div>'; return; }
-      api('GET', '/api/ext-login/poll?lid=' + j.lid).then(function (p) { if (p.ok) { clearInterval(EXT); afterLogin(); } }).catch(function () { });
-    }, 2000);
-  }).catch(function (e) { toast(e.message); });
+  }).catch(function (e) {
+    toast(e.message);
+  });
 }
 function emailAuth(kind) {
   var e = $('le').value.trim(), p = $('lp').value;
