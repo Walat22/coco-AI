@@ -90,4 +90,17 @@ r.get('/ext-login/poll', lim(300e3, 200), ah(async (req, res) => {
   A.setSession(res, row.user_id, true);
   res.json({ ok: true });
 }));
+
+r.post('/auth/google/native', lim(600e3, 20), ah(async (req, res) => {
+  const credential = String((req.body && req.body.credential) || '');
+  if (!credential || credential.length > 10000)
+    return res.status(400).json({ error: 'توکن گوگل نامعتبر است' });
+  const g = await A.verifyGoogle(credential);
+  const u = await A.upsertGoogleUser(g);
+  if (u.status !== 'active')
+    return res.status(403).json({ error: 'حساب کاربری فعال نیست' });
+  A.setSession(res, u.id, true);
+  res.json({ ok: true });
+}));
+
 module.exports = r;

@@ -90,6 +90,34 @@ function inWebView() { var u = navigator.userAgent; return /Android/.test(u) && 
 // دکمه Google: داخل WebView/مرورگر داخلی، Chrome باز می‌شود و نتیجه با شناسه یک‌بارمصرف به برنامه برمی‌گردد
 function googleLogin() {
   if (!inWebView()) { location.href = '/api/auth/google/start'; return; }
+  var C = window.Capacitor;
+  if (!C || typeof C.nativePromise !== 'function' || !CFG.googleClientId) {
+    googleLoginExternal(); return;
+  }
+  $('lw').innerHTML = '<div class="note">در حال آماده‌سازی ورود امن گوگل...</div>';
+  C.nativePromise('SocialLogin', 'initialize', {
+    google: { webClientId: CFG.googleClientId, mode: 'online' }
+  }).then(function () {
+    $('lw').innerHTML = '<div class="note">حساب گوگل خود را انتخاب کنید...</div>';
+    return C.nativePromise('SocialLogin', 'login', {
+      provider: 'google',
+      options: { scopes: ['profile', 'email'], style: 'standard' }
+    });
+  }).then(function (r) {
+    var token = r && r.result && r.result.idToken;
+    if (!token) throw new Error('توکن ورود گوگل دریافت نشد');
+    return api('POST', '/api/auth/google/native', { credential: token });
+  }).then(function () {
+    return afterLogin();
+  }).catch(function (e) {
+    $('lw').innerHTML = '<div class="note">ورود گوگل انجام نشد: ' +
+      esc(e && e.message ? e.message : 'خطای نامشخص') +
+      '</div><button class="btn g" data-do="googlelogin">تلاش دوباره</button>';
+  });
+}
+
+function googleLoginExternal() {
+  if (!inWebView()) { location.href = '/api/auth/google/start'; return; }
   api('POST', '/api/ext-login/start', {}).then(function (j) {
     var u = j.url, intent = 'intent://' + u.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u) + ';end';
     $('lw').innerHTML = '<div class="note">حساب Google را در Chrome انتخاب کنید و سپس به این برنامه برگردید...</div><button class="btn g" data-do="extcancel">لغو</button>';
