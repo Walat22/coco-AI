@@ -88,19 +88,71 @@ var GLOGO = '<svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 
 function afterLogin() { return refresh().then(function () { drawer(); home(); go(ME && ME.profile_done ? 'msg' : 'acc'); if (window.CocoAndroid && window.CocoAndroid.postMessage) { try { window.CocoAndroid.postMessage('syncPushToken'); } catch (e) { } } }); }
 function inWebView() { var u = navigator.userAgent; return /Android/.test(u) && (/; wv\)/.test(u) || /Version\/\d+\.\d+/.test(u)); }
 // دکمه Google: داخل WebView/مرورگر داخلی، Chrome باز می‌شود و نتیجه با شناسه یک‌بارمصرف به برنامه برمی‌گردد
+
+var EXT_LID = null, EXT_BUSY = false;
+
+function extLoginClear() {
+  if (EXT) clearInterval(EXT);
+  EXT = null;
+  EXT_LID = null;
+  EXT_BUSY = false;
+  try { sessionStorage.removeItem('coco_ext_login_lid'); } catch (e) {}
+}
+
+function extLoginPoll() {
+  if (!EXT_LID || EXT_BUSY) return;
+  EXT_BUSY = true;
+  api('GET', '/api/ext-login/poll?lid=' + encodeURIComponent(EXT_LID))
+    .then(function (p) {
+      if (p.ok) {
+        extLoginClear();
+        return afterLogin().then(function () {
+          if (!ME) toast('ورود تأیید شد، اما نشست حساب دریافت نشد. دوباره تلاش کنید.');
+        });
+      }
+    })
+    .catch(function () {})
+    .then(function () { EXT_BUSY = false; });
+}
+
+function extLoginResume() {
+  var lid = EXT_LID;
+  if (!lid) {
+    try { lid = sessionStorage.getItem('coco_ext_login_lid'); } catch (e) {}
+  }
+  if (!/^[a-f0-9]{64}$/.test(String(lid || ''))) return;
+  EXT_LID = lid;
+  if (!EXT) EXT = setInterval(extLoginPoll, 2000);
+  extLoginPoll();
+}
+
+document.addEventListener('visibilitychange', function () {
+  if (!document.hidden) extLoginResume();
+});
+window.addEventListener('focus', extLoginResume);
+window.addEventListener('pageshow', extLoginResume);
+
 function googleLogin() {
-  if (!inWebView()) { location.href = '/api/auth/google/start'; return; }
+  if (!inWebView()) {
+    location.href = '/api/auth/google/start';
+    return;
+  }
   api('POST', '/api/ext-login/start', {}).then(function (j) {
-    var u = j.url, intent = 'intent://' + u.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u) + ';end';
+    if (!j || !j.lid || !j.url) throw new Error('پاسخ سرور برای ورود گوگل نامعتبر است');
+    EXT_LID = j.lid;
+    try { sessionStorage.setItem('coco_ext_login_lid', j.lid); } catch (e) {}
     $('lw').innerHTML = '<div class="note">حساب Google را در Chrome انتخاب کنید و سپس به این برنامه برگردید...</div><button class="btn g" data-do="extcancel">لغو</button>';
+    extLoginResume();
+    var u = j.url;
+    var intent = 'intent://' + u.replace(/^https?:\/\//, '') +
+      '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' +
+      encodeURIComponent(u) + ';end';
     location.href = intent;
-    var tries = 0; clearInterval(EXT);
-    EXT = setInterval(function () {
-      if (++tries > 300) { clearInterval(EXT); $('lw').innerHTML = '<div class="note">زمان انتظار تمام شد؛ دوباره تلاش کنید.</div>'; return; }
-      api('GET', '/api/ext-login/poll?lid=' + j.lid).then(function (p) { if (p.ok) { clearInterval(EXT); afterLogin(); } }).catch(function () { });
-    }, 2000);
   }).catch(function (e) { toast(e.message); });
 }
+
+extLoginResume();
+
 function emailAuth(kind) {
   var e = $('le').value.trim(), p = $('lp').value;
   if (!e || !p) { toast('ایمیل و رمز عبور را وارد کنید'); return; }
@@ -921,7 +973,7 @@ document.addEventListener('click', function (e) {
   else if (d === 'googlelogin') googleLogin();
   else if (d === 'emaillogin') emailAuth('login');
   else if (d === 'emailreg') emailAuth('register');
-  else if (d === 'extcancel') { clearInterval(EXT); $('lw').innerHTML = ''; }
+  else if (d === 'extcancel') { extLoginClear(); $('lw').innerHTML = ''; }
   else if (d === 'eduopen') eduOpen(id);
   else if (d === 'edugrade') { EDU.grade = b.getAttribute('data-v'); CH.id = null; drawChat(); }
   else if (d === 'edures') resPage(b.getAttribute('data-v'));
