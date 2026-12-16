@@ -32,6 +32,14 @@ jobs:
           echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/coco-release.p12"
           chmod 600 "$RUNNER_TEMP/coco-release.p12"
 
+      - name: Verify release keystore
+        env:
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          keytool -list -keystore "$RUNNER_TEMP/coco-release.p12" -storetype PKCS12 -storepass "$STORE_PASS" -alias "$KEY_ALIAS"
+          echo "KEYSTORE_CHECK_OK"
+
       - name: Build signed release APK
         working-directory: mobile/android
         env:
