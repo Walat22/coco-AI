@@ -30,3 +30,71 @@ public class MainActivity extends BridgeActivity {
   }
 }
 ''')
+
+
+# Configure secure PKCS12 release signing for GitHub Actions.
+gradle = pathlib.Path("android/app/build.gradle")
+g = gradle.read_text()
+start = re.search(r"android\\s*\\{", g)
+if not start:
+    raise SystemExit("ERROR: android block not found in build.gradle")
+
+depth = 1
+i = start.end()
+while i < len(g) and depth:
+    if g[i] == "{":
+        depth += 1
+    elif g[i] == "}":
+        depth -= 1
+    i += 1
+if depth:
+    raise SystemExit("ERROR: unmatched android block")
+
+block = g[start.end():i-1]
+signing = """
+    signingConfigs {
+        release {
+            storeFile file(System.getenv("ANDROID_KEYSTORE_PATH"))
+            storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+            keyAlias System.getenv("ANDROID_KEY_ALIAS")
+            keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            storeType "PKCS12"
+        }
+    }
+"""
+if "signingConfigs" not in block:
+    g = g[:start.end()] + signing + g[start.end():]
+    start = re.search(r"android\\s*\\{", g)
+    depth = 1
+    i = start.end()
+    while i < len(g) and depth:
+        if g[i] == "{": depth += 1
+        elif g[i] == "}": depth -= 1
+        i += 1
+    block = g[start.end():i-1]
+
+bt = re.search(r"buildTypes\\s*\\{", block)
+if bt:
+    rel = re.search(r"release\\s*\\{", block[bt.end():])
+    if rel:
+        pos = start.end() + bt.end() + rel.end()
+        g = g[:pos] + "\\n            signingConfig signingConfigs.release" + g[pos:]
+    else:
+        pos = start.end() + len(block)
+        g = g[:pos] + """
+    buildTypes {
+        release { signingConfig signingConfigs.release }
+    }
+""" + g[pos:]
+else:
+    pos = start.end() + len(block)
+    g = g[:pos] + """
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+    }
+""" + g[pos:]
+
+gradle.write_text(g)
