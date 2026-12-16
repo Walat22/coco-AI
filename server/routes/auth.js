@@ -40,6 +40,22 @@ r.post('/auth/login', lim(900e3, 10), ah(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// ---- ورود مستقیم Google در اپ اندروید ----
+r.post('/auth/google/native', lim(600e3, 20), ah(async (req, res) => {
+  const credential = String((req.body && req.body.credential) || '');
+  if (!credential || credential.length > 10000)
+    return res.status(400).json({ error: 'توکن گوگل نامعتبر است' });
+
+  const g = await A.verifyGoogle(credential);
+  const u = await A.upsertGoogleUser(g);
+
+  if (u.status !== 'active')
+    return res.status(403).json({ error: 'حساب شما مسدود شده است' });
+
+  A.setSession(res, u.id, true);
+  res.json({ ok: true });
+}));
+
 // ---- ورود Google با تغییر مسیر کامل (Authorization Code)؛ در مرورگر Chrome اجرا می‌شود ----
 const LID = /^[0-9a-f]{64}$/;
 r.get('/auth/google/start', ah(async (req, res) => {

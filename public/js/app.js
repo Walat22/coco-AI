@@ -137,18 +137,43 @@ function googleLogin() {
     location.href = '/api/auth/google/start';
     return;
   }
-  api('POST', '/api/ext-login/start', {}).then(function (j) {
-    if (!j || !j.lid || !j.url) throw new Error('پاسخ سرور برای ورود گوگل نامعتبر است');
-    EXT_LID = j.lid;
-    try { sessionStorage.setItem('coco_ext_login_lid', j.lid); } catch (e) {}
-    $('lw').innerHTML = '<div class="note">حساب Google را در Chrome انتخاب کنید و سپس به این برنامه برگردید...</div><button class="btn g" data-do="extcancel">لغو</button>';
-    extLoginResume();
-    var u = j.url;
-    var intent = 'intent://' + u.replace(/^https?:\/\//, '') +
-      '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' +
-      encodeURIComponent(u) + ';end';
-    location.href = intent;
-  }).catch(function (e) { toast(e.message); });
+
+  if (!CFG.googleClientId) {
+    toast('شناسه ورود گوگل در تنظیمات سرور موجود نیست');
+    return;
+  }
+
+  $('lw').innerHTML = '<div class="note">در حال آماده‌سازی ورود امن گوگل...</div>';
+
+  import('/js/social-login.bundle.js')
+    .then(function (mod) {
+      if (!mod || !mod.SocialLogin)
+        throw new Error('افزونه ورود گوگل در برنامه بارگذاری نشد');
+
+      return mod.SocialLogin.initialize({
+        google: {
+          webClientId: CFG.googleClientId,
+          mode: 'online'
+        }
+      }).then(function () {
+        $('lw').innerHTML = '<div class="note">حساب گوگل خود را انتخاب کنید...</div>';
+        return mod.SocialLogin.login({
+          provider: 'google',
+          options: {}
+        });
+      });
+    })
+    .then(function (r) {
+      var token = r && r.result && r.result.idToken;
+      if (!token) throw new Error('توکن تأیید گوگل دریافت نشد');
+      return api('POST', '/api/auth/google/native', {
+        credential: token
+      });
+    })
+    .then(afterLogin)
+    .catch(function (e) {
+      toast(e.message || 'ورود گوگل ناموفق بود');
+    });
 }
 
 extLoginResume();

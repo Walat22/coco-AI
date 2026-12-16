@@ -14,13 +14,24 @@ shutil.copy('native/CocoAudio.java', d / 'CocoAudio.java')
 
 import android.os.Build;
 import android.os.Bundle;
-import com.getcapacitor.BridgeActivity;
+import android.content.Intent;
 import java.util.ArrayList;
 
-public class MainActivity extends BridgeActivity {
-  @Override public void onCreate(Bundle b) {
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginHandle;
+
+import ee.forgr.capacitor.social.login.GoogleProvider;
+import ee.forgr.capacitor.social.login.SocialLoginPlugin;
+import ee.forgr.capacitor.social.login.ModifiedMainActivityForSocialLoginPlugin;
+
+public class MainActivity extends BridgeActivity implements ModifiedMainActivityForSocialLoginPlugin {
+
+  @Override
+  public void onCreate(Bundle b) {
     registerPlugin(CocoAudio.class);
     super.onCreate(b);
+
     ArrayList<String> need = new ArrayList<>();
     need.add("android.permission.RECORD_AUDIO");
     need.add("android.permission.CAMERA");
@@ -28,6 +39,25 @@ public class MainActivity extends BridgeActivity {
     if (Build.VERSION.SDK_INT >= 31) need.add("android.permission.BLUETOOTH_CONNECT");
     requestPermissions(need.toArray(new String[0]), 7);
   }
+
+  @Override
+  public void onActivityResult(int requestCode, int resultCode, Intent data) {
+    super.onActivityResult(requestCode, resultCode, data);
+
+    if (requestCode >= GoogleProvider.REQUEST_AUTHORIZE_GOOGLE_MIN
+        && requestCode < GoogleProvider.REQUEST_AUTHORIZE_GOOGLE_MAX) {
+      PluginHandle handle = getBridge().getPlugin("SocialLogin");
+      if (handle == null) return;
+
+      Plugin plugin = handle.getInstance();
+      if (plugin instanceof SocialLoginPlugin) {
+        ((SocialLoginPlugin) plugin).handleGoogleLoginIntent(requestCode, data);
+      }
+    }
+  }
+
+  @Override
+  public void IHaveModifiedTheMainActivityForTheUseWithSocialLoginPlugin() {}
 }
 ''')
 

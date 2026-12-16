@@ -2,7 +2,7 @@ name: Android APK
 on:
   workflow_dispatch:
   push:
-    paths: ['mobile/**', '.github/workflows/android.yml']
+    paths: ['mobile/**', 'public/js/**', 'server/routes/auth.js', '.github/workflows/android.yml']
 
 jobs:
   build:
