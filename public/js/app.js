@@ -85,51 +85,21 @@ function refresh() {
   });
 }
 var GLOGO = '<svg viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9.1 3.6l6.8-6.8C35.8 2.4 30.3 0 24 0 14.6 0 6.5 5.4 2.6 13.2l7.9 6.1C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.5 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.7c-.6 3-2.3 5.5-4.8 7.2l7.6 5.9c4.4-4.1 7-10.1 7-17.6z"/><path fill="#FBBC05" d="M10.5 28.7c-.5-1.5-.8-3-.8-4.7s.3-3.2.8-4.7l-7.9-6.1C.9 16.5 0 20.1 0 24s.9 7.5 2.6 10.8l7.9-6.1z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.6-5.9c-2.1 1.4-4.9 2.3-8.3 2.3-6.3 0-11.6-4.1-13.5-9.8l-7.9 6.1C6.5 42.6 14.6 48 24 48z"/></svg>';
-function afterLogin() { return refresh().then(function () { drawer(); home(); go(ME && ME.profile_done ? 'home' : 'acc'); if (window.CocoAndroid && window.CocoAndroid.postMessage) { try { window.CocoAndroid.postMessage('syncPushToken'); } catch (e) { } } }); }
+function afterLogin() { return refresh().then(function () { drawer(); home(); go(ME && ME.profile_done ? 'msg' : 'acc'); if (window.CocoAndroid && window.CocoAndroid.postMessage) { try { window.CocoAndroid.postMessage('syncPushToken'); } catch (e) { } } }); }
 function inWebView() { var u = navigator.userAgent; return /Android/.test(u) && (/; wv\)/.test(u) || /Version\/\d+\.\d+/.test(u)); }
 // دکمه Google: داخل WebView/مرورگر داخلی، Chrome باز می‌شود و نتیجه با شناسه یک‌بارمصرف به برنامه برمی‌گردد
-function googleLogin() { googleLoginExternal(); }
-
-function googleLoginExternal() {
-  if (!inWebView()) {
-    location.href = '/api/auth/google/start';
-    return;
-  }
-
+function googleLogin() {
+  if (!inWebView()) { location.href = '/api/auth/google/start'; return; }
   api('POST', '/api/ext-login/start', {}).then(function (j) {
-    var u = j.url;
-    var intent = 'intent://' + u.replace(/^https?:\/\//, '') +
-      '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' +
-      encodeURIComponent(u) + ';end';
-
-    $('lw').innerHTML =
-      '<div class="note">حساب Google را در Chrome انتخاب کنید و سپس به این برنامه برگردید...</div>' +
-      '<button class="btn g" data-do="extcancel">لغو</button>';
-
-    var tries = 0;
-    clearInterval(EXT);
+    var u = j.url, intent = 'intent://' + u.replace(/^https?:\/\//, '') + '#Intent;scheme=https;package=com.android.chrome;S.browser_fallback_url=' + encodeURIComponent(u) + ';end';
+    $('lw').innerHTML = '<div class="note">حساب Google را در Chrome انتخاب کنید و سپس به این برنامه برگردید...</div><button class="btn g" data-do="extcancel">لغو</button>';
+    location.href = intent;
+    var tries = 0; clearInterval(EXT);
     EXT = setInterval(function () {
-      if (++tries > 300) {
-        clearInterval(EXT);
-        $('lw').innerHTML = '<div class="note">زمان انتظار تمام شد؛ دوباره تلاش کنید.</div>';
-        return;
-      }
-      api('GET', '/api/ext-login/poll?lid=' + j.lid).then(function (p) {
-        if (p.ok) {
-          clearInterval(EXT);
-          afterLogin();
-        }
-      }).catch(function () {});
+      if (++tries > 300) { clearInterval(EXT); $('lw').innerHTML = '<div class="note">زمان انتظار تمام شد؛ دوباره تلاش کنید.</div>'; return; }
+      api('GET', '/api/ext-login/poll?lid=' + j.lid).then(function (p) { if (p.ok) { clearInterval(EXT); afterLogin(); } }).catch(function () { });
     }, 2000);
-
-    if (window.CocoBrowser && window.CocoBrowser.openExternal) {
-      window.CocoBrowser.openExternal(u);
-    } else {
-      location.href = intent;
-    }
-  }).catch(function (e) {
-    toast(e.message);
-  });
+  }).catch(function (e) { toast(e.message); });
 }
 function emailAuth(kind) {
   var e = $('le').value.trim(), p = $('lp').value;

@@ -10,6 +10,7 @@ function now() { var d = new Date(); return ('0' + d.getHours()).slice(-2) + ':'
 function chatFor(peer, name) {
   var c = state.chats.filter(function (x) { return x.peer === peer || (peer && x.type === 'private' && x.username === '@' + name); })[0];
   if (!c) { c = { id: 'u' + peer, type: 'private', name: peer ? name : 'پشتیبانی رسمی کوکو', username: '@' + (peer ? name : 'koko_support'), avatarColor: '#3390ec', messages: [] }; state.chats.unshift(c); }
+  if (peer && c.peer !== peer) api('contacts', { peer: peer }).catch(function () { });
   c.peer = peer; return c;
 }
 function active() { return state.chats.filter(function (c) { return c.id === state.activeChatId; })[0]; }
@@ -202,7 +203,7 @@ file.onchange = function () {
   var r = new FileReader();
   r.onload = function () {
     if (!/^image\/(?!gif)/.test(f.type)) return sendBig(f, f.name);
-  if (1) { var im = new Image(); im.onload = function () { var k = Math.min(1, 900 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = im.width * k; cv.height = im.height * k; cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); send({ img: cv.toDataURL('image/jpeg', .7) }); }; im.src = r.result; }
+  if (1) { var im = new Image(); im.onload = function () { var k = Math.min(1, 900 / Math.max(im.width, im.height)), cv = document.createElement('canvas'); cv.width = im.width * k; cv.height = im.height * k; cv.getContext('2d').drawImage(im, 0, 0, cv.width, cv.height); preview(cv); }; im.src = r.result; }
     else if (f.size > 8e6) alert('حداکثر حجم ۸ مگابایت است'); else if (f.type === 'image/gif') send({ img: r.result }); else send({ file: r.result, fn: f.name });
   };
   r.readAsDataURL(f);
@@ -387,7 +388,8 @@ function notice(t, b) {
 }
 var ringer;
 function ring(on) {
-  if (ringer) { clearInterval(ringer.t); if (ringer.a) ringer.a.close(); ringer = null; }
+  if (ringer) { clearInterval(ringer.t); if (ringer.a) ringer.a.close(); if (ringer.au) ringer.au.pause(); ringer = null; }
+  if (on && localStorage.getItem('tgring')) { var au = new Audio(localStorage.getItem('tgring')); au.loop = true; au.play().catch(function () { }); ringer = { t: 0, a: null, au: au }; return; }
   if (window.CocoCall && CocoCall.ring) return CocoCall.ring(on);
   if (!on || !AC) return;
   var a = new AC(), n = 0, notes = [880, 988, 880, 988, 1047, 988];
@@ -424,15 +426,16 @@ function list() {
 }
 function privacy() {
   api('settings', {}).then(function (s) {
-    page('<h3>حریم خصوصی</h3>' + row('hide_seen', s.hide_seen ? '' : 1, 'آنلاین و آخرین بازدید', s.hide_seen ? 'هیچ‌کس' : 'همه') + row('hide_photo', s.hide_photo ? '' : 1, 'عکس پروفایل', s.hide_photo ? 'هیچ‌کس' : 'همه'), function (a, v) { var b = {}; b[a] = !!v; api('settings', b).then(privacy).catch(err); });
+    page('<h3>حریم خصوصی</h3>' + row('hide_seen', s.hide_seen ? '' : 1, 'آنلاین و آخرین بازدید', s.hide_seen ? 'هیچ‌کس' : 'همه') + row('hide_photo', s.hide_photo ? '' : 1, 'عکس پروفایل', s.hide_photo ? 'هیچ‌کس' : 'همه') + row('ringtone', '', 'آهنگ زنگ شخصی', localStorage.getItem('tgring') ? 'انتخاب شده · برای تغییر بزنید' : 'پیش‌فرض') + (localStorage.getItem('tgring') ? row('rem', '', 'حذف آهنگ شخصی') : ''), function (a, v) { if (a === 'ringtone') return pickRing(); if (a === 'rem') { localStorage.removeItem('tgring'); return privacy(); } var b = {}; b[a] = !!v; api('settings', b).then(privacy).catch(err); });
   }).catch(err);
 }
 function groupPage(c) {
   api('group/' + c.gid).then(function (g) {
     var link = location.origin + '/?join=' + g.code;
-    page('<h3>' + escapeHtml(g.name) + '</h3><p>' + g.members.length.toLocaleString('fa-IR') + ' عضو</p>' + (g.own ? row('copy', '', 'لینک دعوت (برای کپی بزنید)', link) + row('link', '', 'ساخت لینک جدید') + row('name', '', 'تغییر نام') + row('add', '', '➕ افزودن عضو') + row('pub', g.pub ? '' : 1, 'نوع: ' + (g.pub ? 'عمومی' : 'خصوصی'), 'برای تغییر بزنید') : '') + g.members.map(function (m) { return row(g.own ? 'kick' : 'no', m.id, '@' + (m.username || m.id), g.own && m.id !== me.id ? 'برای حذف بزنید' : ''); }).join('') + row('leave', '', g.own ? 'حذف ' + (g.ch ? 'کانال' : 'گروه') : 'ترک'), function (a, v, p) {
+    page('<h3>' + escapeHtml(g.name) + '</h3><p>' + g.members.length.toLocaleString('fa-IR') + ' عضو</p>' + (g.own ? row('copy', '', 'لینک دعوت (برای کپی بزنید)', link) + row('link', '', 'ساخت لینک جدید') + row('link', 'custom', '✏️ لینک دلخواه') + row('name', '', 'تغییر نام') + row('add', '', '➕ افزودن عضو') + row('pub', g.pub ? '' : 1, 'نوع: ' + (g.pub ? 'عمومی' : 'خصوصی'), 'برای تغییر بزنید') : '') + g.members.map(function (m) { return row(g.own ? 'kick' : 'no', m.id, '@' + (m.username || m.id), g.own && m.id !== me.id ? 'برای حذف بزنید' : ''); }).join('') + row('leave', '', g.own ? 'حذف ' + (g.ch ? 'کانال' : 'گروه') : 'ترک'), function (a, v, p) {
       var act = function (val) { api('group/' + c.gid, { act: a, v: val }).then(function () { if (a === 'leave') { state.chats.splice(state.chats.indexOf(c), 1); p.remove(); goBack(); save(); renderChatList(); } else { if (a === 'name') c.name = val; groupPage(c); } }).catch(err); };
       if (a === 'copy') { var t = document.createElement('textarea'); t.value = link; p.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+      else if (a === 'link' && v === 'custom') ask('لینک دلخواه (حروف انگلیسی و عدد، ۵ تا ۳۲ نویسه)', act);
       else if (a === 'add') ask('نام کاربری یا ایمیل عضو', function (u) { api('lookup?u=' + encodeURIComponent(u)).then(function (j) { act(String(j.id)); }).catch(function () { invite(u); }); });
       else if (a === 'name') ask('نام جدید', act); else if (a !== 'no' && (a !== 'kick' || +v !== me.id)) act(v);
     });
@@ -460,6 +463,24 @@ window.openChatRoom = function (id) { open2(id); var c = active(); if (!c) retur
 window.cocoJoin = join;
 css.textContent += '#tg-call{position:fixed;inset:0;z-index:250;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;padding:20px;color:#fff;direction:rtl;background:linear-gradient(135deg,#1e1b4b,#6d28d9,#0e7490,#1e1b4b);background-size:300% 300%;animation:flow 8s ease infinite}@keyframes flow{50%{background-position:100% 100%}}#tg-call>b,#tg-call>small,#tg-btns{position:relative;z-index:3;text-shadow:0 1px 4px #000}#tg-call>b{font-size:24px}#tg-vids{position:absolute;inset:0;display:flex;flex-wrap:wrap}#tg-vids video{flex:1 1 45%;min-width:0;height:100%;max-height:100%;object-fit:cover}#tg-call #tg-me{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover;z-index:1;transition:width .5s,height .5s,left .15s,top .15s,border-radius .5s}#tg-call #tg-me.mini{left:14px;top:14px;width:100px;height:140px;border-radius:16px;z-index:2}#tg-btns{display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:16px}#tg-btns button{padding:12px 16px;border-radius:30px;background:#ffffff2e;color:#fff;animation:pop .3s}#tg-btns .sel{background:#fff;color:#111}#tg-btns .yes{background:#22c55e}#tg-btns .no{background:#ef4444}';
 css.textContent += '#tg-page{position:fixed;inset:0;z-index:150;background:#17212b;color:#fff;overflow:auto;padding:14px;direction:rtl;text-align:center;animation:slide .25s ease-out}@keyframes slide{from{transform:translateX(-40px);opacity:0}}#tg-page>[data-a=x]{float:right;font-size:24px}#tg-page .row{text-align:right;padding:13px;border-bottom:1px solid #ffffff14;animation:pop .3s}#tg-page .row small{display:block;opacity:.6;word-break:break-all}#tg-page input{display:block;width:100%;margin:12px 0;padding:12px;border-radius:12px;background:#ffffff14}#tg-page button{padding:10px 16px;border-radius:12px;background:#ffffff14}#tg-page>[data-a=menu]{float:left}.pm{position:absolute;left:14px;top:60px;display:none;flex-direction:column;gap:4px;background:#2b3a4a;border-radius:14px;padding:8px;z-index:2}.pm.on{display:flex;animation:pop .25s}.ph{width:110px;height:110px;border-radius:50%;object-fit:cover;margin:20px auto 8px}.acts{display:flex;gap:8px;margin:14px 0}.acts button{flex:1}.spin{width:64px;height:64px;border-radius:50%;border:5px solid #fff3;border-top-color:#fff;animation:sp .7s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}';
+function pickRing() {
+  var i = document.createElement('input'); i.type = 'file'; i.accept = 'audio/*';
+  i.onchange = function () { var f = i.files[0]; if (!f) return; if (f.size > 1.5e6) return alert('حداکثر ۱٫۵ مگابایت'); var r = new FileReader(); r.onload = function () { try { localStorage.setItem('tgring', r.result); } catch (e) { return alert('حافظه پر است'); } privacy(); }; r.readAsDataURL(f); };
+  i.click();
+}
+function preview(cv) {
+  var v = document.createElement('div'); v.id = 'tg-view'; v.style.flexDirection = 'column';
+  v.innerHTML = '<canvas></canvas><input placeholder="توضیح…" dir="auto" style="margin:8px;padding:10px;border-radius:12px;width:90%;background:#fff2;color:#fff"><div><button data-p="rot">⟳ چرخش</button><button data-p="bri">☀ روشن‌تر</button><button data-p="ok">ارسال</button><button data-p="x">✕</button></div>';
+  var c = v.querySelector('canvas'); c.width = cv.width; c.height = cv.height; c.getContext('2d').drawImage(cv, 0, 0); c.style.maxHeight = '60%'; c.style.maxWidth = '100%';
+  v.onclick = function (e) {
+    var a = e.target.dataset.p; if (!a) return;
+    if (a === 'rot') { var t = document.createElement('canvas'); t.width = c.height; t.height = c.width; var x = t.getContext('2d'); x.translate(t.width, 0); x.rotate(Math.PI / 2); x.drawImage(c, 0, 0); c.width = t.width; c.height = t.height; c.getContext('2d').drawImage(t, 0, 0); }
+    else if (a === 'bri') { var g = c.getContext('2d'); g.filter = 'brightness(1.2)'; g.drawImage(c, 0, 0); g.filter = 'none'; }
+    else { if (a === 'ok') send({ img: c.toDataURL('image/jpeg', .75), text: v.querySelector('input').value }); v.remove(); }
+  };
+  document.body.appendChild(v);
+}
+css.textContent += '#tg-view button{padding:10px 14px;margin:4px;border-radius:12px;background:#ffffff22;color:#fff}';
 window.cocoSupport = function () { state.activeChatId = chatFor(0).id; openChatRoom(state.activeChatId); };
 api('me').then(function (j) {
   me = j;
@@ -469,6 +490,7 @@ api('me').then(function (j) {
     if (me.username) state.profile.username = '@' + me.username;
     if (!state.profile.firstName) state.profile.firstName = me.name || '';
     renderChatList(); poll(); setInterval(poll, 3000);
+    api('contacts').then(function (j) { j.items.forEach(function (u) { chatFor(u.id, u.username); }); renderChatList(); save(); }).catch(function () { });
     var pf = JSON.parse(localStorage.getItem('tgp' + me.id) || 'null'); if (pf) Object.assign(state.profile, pf, me.username ? { username: '@' + me.username } : {});
     if (me.admin) adminUi();
     if (window.cocoPush) cocoPush();

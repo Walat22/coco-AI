@@ -50,7 +50,10 @@ r.post('/msgr/group/:id', ah(async (q, res) => {
   else if (a === 'name' && v) await db.q('UPDATE mg SET name=$1 WHERE id=$2', [v.slice(0, 40), g.id]);
   else if (a === 'pub') await db.q('UPDATE mg SET pub=$1 WHERE id=$2', [!!v, g.id]);
   else if (a === 'add') await db.q('UPDATE mg SET members=array_append(array_remove(members,$1::int),$1::int) WHERE id=$2', [Number(v), g.id]);
-  else if (a === 'link') await db.q('UPDATE mg SET code=$1 WHERE id=$2', [code(), g.id]);
+  else if (a === 'link') {
+    const nc = /^[A-Za-z0-9_]{5,32}$/.test(v) ? v : code();
+    try { await db.q('UPDATE mg SET code=$1 WHERE id=$2', [nc, g.id]); } catch (e) { return res.status(409).json({ error: 'این لینک قبلاً گرفته شده' }); }
+  }
   else if (a === 'kick') await db.q('UPDATE mg SET members=array_remove(members,$1::int) WHERE id=$2 AND owner<>$1::int', [Number(v), g.id]);
   else if (a === 'leave') await db.q('DELETE FROM mg WHERE id=$1', [g.id]);
   res.json({ ok: true });
@@ -79,6 +82,17 @@ r.post('/msgr/fcm', ah(async (q, res) => {
   await db.q('INSERT INTO fcm_tokens(token,user_id) VALUES($1,$2) ON CONFLICT(token) DO UPDATE SET user_id=$2', [t, q.user.id]);
   res.json({ ok: true });
 }));
+r.get('/msgr/contacts', ah(async (q, res) => res.json({ items: (await db.q('SELECT u.id,u.username FROM mc c JOIN users u ON u.id=c.peer WHERE c.owner=$1 AND u.username IS NOT NULL', [q.user.id])).rows })));
+r.post('/msgr/contacts', ah(async (q, res) => {
+  const p = Number(q.body.peer) || 0;
+  if (p > 0 && p !== q.user.id) await db.q('INSERT INTO mc(owner,peer) SELECT $1,id FROM users WHERE id=$2 ON CONFLICT DO NOTHING', [q.user.id, p]);
+  res.json({ ok: true });
+}));
+r.get('/msgr/ice', (q, res) => {
+  const servers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
+  if (process.env.TURN_URL) servers.push({ urls: process.env.TURN_URL.split(',').map((x) => x.trim()), username: process.env.TURN_USER, credential: process.env.TURN_PASS });
+  res.json({ servers });
+});
 r.get('/msgr/me', ah(async (q,res)=>{const a=await admin();res.json({id:q.user.id,username:q.user.username,admin:q.user.is_admin,support_id:a&&a.id||null,name:q.user.name||'',photo:q.user.photo||''});}));
 r.post('/msgr/username', ah(async (q, res) => {
   const u = String(q.body.u || '').toLowerCase();

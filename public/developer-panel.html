@@ -1,314 +1,776 @@
 <!DOCTYPE html>
-<html lang="fa" dir="rtl" class="dark">
+<html lang="fa" dir="rtl">
 <head>
     <meta charset="UTF-8">
-    <!-- قفل کردن کامل بزرگنمایی (No Zoom) برای جلوگیری از بهم‌ریختگی در موبایل و دسکتاپ -->
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>پنل کنترل توسعه‌دهنده</title>
-    
-    <!-- فونت وزیرمتن -->
-    <link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet" type="text/css" />
-    <!-- Tailwind CSS -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>پنل کنترل یکپارچه هوش مصنوعی و پیام‌رسان</title>
+    <!-- لود کردن Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <!-- فونت وزیرمتن برای زیبایی و خوانایی فوق‌العاده در فارسی -->
+    <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <!-- آیکون‌های Lucide -->
     <script src="https://unpkg.com/lucide@latest"></script>
-    
     <script>
         tailwind.config = {
-            darkMode: 'class',
             theme: {
                 extend: {
                     fontFamily: {
                         sans: ['Vazirmatn', 'sans-serif'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#151e2e',
+                            900: '#0f172a',
+                            950: '#090d16',
+                        }
                     }
                 }
             }
         }
     </script>
-
     <style>
-        /* جلوگیری از هرگونه زوم با لمس یا ژست حرکتی */
-        html, body {
-            touch-action: manipulation;
-            -webkit-text-size-adjust: 100%;
-            font-family: 'Vazirmatn', sans-serif;
-            background-color: #0b0f19;
-            color: #e2e8f0;
-            overflow-x: hidden;
-            user-select: none;
+        /* اسکرول‌بار بسیار ظریف و مینیمال */
+        ::-webkit-scrollbar {
+            width: 5px;
+            height: 5px;
         }
-
-        /* انیمیشن جابجایی بسیار نرم و آرام بین صفحات */
-        .page-section {
-            display: none;
+        ::-webkit-scrollbar-track {
+            background: transparent;
         }
-        .page-section.active {
-            display: block;
-            animation: smoothFade 0.25s ease-out forwards;
+        ::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
         }
-
-        @keyframes smoothFade {
-            from {
-                opacity: 0;
-                transform: translateY(8px);
-            }
-            to {
-                opacity: 1;
-                transform: translateY(0);
-            }
+        .dark ::-webkit-scrollbar-thumb {
+            background: #334155;
         }
-
-        /* استایل دکمه‌های منوی اصلی */
-        .main-tab.active {
-            background-color: #1e293b;
-            color: #38bdf8;
-            border-color: rgba(56, 189, 248, 0.3);
+        /* انیمیشن نرم برای تغییر صفحات */
+        .fade-in {
+            animation: fadeIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
         }
-
-        /* استایل زیرتب‌های داخلی */
-        .sub-tab.active {
-            background-color: #38bdf8;
-            color: #0f172a;
-            font-weight: 700;
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
         }
     </style>
 </head>
-<body class="min-h-screen flex flex-col">
+<body class="bg-slate-50 text-slate-800 antialiased selection:bg-indigo-500 selection:text-white min-h-screen flex flex-col">
 
-    <!-- هدر بسیار ساده و مرتب -->
-    <header class="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-30">
-        <div class="max-w-4xl mx-auto px-4 py-3.5 flex items-center justify-between">
-            <div class="flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-xl bg-sky-500/15 border border-sky-500/30 flex items-center justify-center text-sky-400">
-                    <i data-lucide="terminal" class="w-4 h-4"></i>
-                </div>
-                <span class="font-bold text-sm text-white">پنل توسعه‌دهنده</span>
-            </div>
+    <!-- نوار بالایی بسیار خلوت با دکمه بازگشت کوچک -->
+    <header class="sticky top-0 z-30 bg-white/80 backdrop-blur-md border-b border-slate-200/70 px-4 sm:px-8 h-16 flex items-center justify-between">
+        <div class="flex items-center gap-3">
+            <!-- دکمه بازگشت کوچک به مرحله قبل -->
+            <button id="backBtn" onclick="goBack()" title="بازگشت به مرحله قبل" class="hidden w-9 h-9 rounded-full bg-slate-100 hover:bg-slate-200/80 text-slate-600 flex items-center justify-center transition-all active:scale-95">
+                <i data-lucide="arrow-right" class="w-4 h-4"></i>
+            </button>
 
-            <!-- نشانگر وضعیت خالی بودن داده‌های آزمایشی -->
-            <div class="flex items-center gap-2 text-xs text-slate-400 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800">
-                <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
-                <span>آماده شنود (بدون داده آزمایشی)</span>
+            <!-- عنوان پویا و مسیر فعلی (Breadcrumb مینیمال) -->
+            <div>
+                <h1 id="pageTitle" class="text-base sm:text-lg font-bold text-slate-900 tracking-tight">مرکز فرماندهی</h1>
+                <p id="pageSubtitle" class="text-xs text-slate-400 hidden sm:block">مدیریت یکپارچه هوش مصنوعی و پیام‌رسان</p>
             </div>
         </div>
 
-        <!-- منوی ناوبری ۳ صفحه‌ای کاملاً واضح -->
-        <nav class="max-w-4xl mx-auto px-4 pb-3">
-            <div class="grid grid-cols-3 gap-2 bg-slate-950 p-1.5 rounded-2xl border border-slate-800/80">
-                <button onclick="switchPage('overview')" id="nav-overview" class="main-tab active flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-medium text-slate-400 border border-transparent transition">
-                    <i data-lucide="layout-grid" class="w-4 h-4"></i>
-                    <span>وضعیت کلی</span>
-                </button>
-                <button onclick="switchPage('ai')" id="nav-ai" class="main-tab flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-medium text-slate-400 border border-transparent transition">
-                    <i data-lucide="bot" class="w-4 h-4"></i>
-                    <span>بخش هوش مصنوعی</span>
-                </button>
-                <button onclick="switchPage('messenger')" id="nav-messenger" class="main-tab flex items-center justify-center gap-2 py-2.5 px-3 rounded-xl text-xs font-medium text-slate-400 border border-transparent transition">
-                    <i data-lucide="message-circle" class="w-4 h-4"></i>
-                    <span>بخش پیام‌رسان</span>
-                </button>
+        <!-- وضعیت سیستم و دکمه تغییر تم (حداقل المان در هدر) -->
+        <div class="flex items-center gap-2 sm:gap-3">
+            <div class="flex items-center gap-2 px-3 py-1.5 rounded-full bg-emerald-50 border border-emerald-200/60 text-emerald-700 text-xs font-medium">
+                <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                <span>سیستم فعال</span>
             </div>
-        </nav>
+        </div>
     </header>
 
-    <!-- محتوای اصلی صفحات -->
-    <main class="flex-1 max-w-4xl w-full mx-auto px-4 py-6">
+    <!-- بدنه اصلی محتوا -->
+    <main class="flex-1 max-w-5xl w-full mx-auto p-4 sm:p-8">
 
-        <!-- ========================================================= -->
-        <!-- صفحه ۱: وضعیت کلی (خلوت و خلاصه) -->
-        <!-- ========================================================= -->
-        <section id="page-overview" class="page-section active space-y-5">
-            
-            <!-- ۴ عدد کلیدی بدون شلوغی -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                    <p class="text-xs text-slate-400 mb-1">کاربران AI</p>
-                    <p class="text-2xl font-bold text-white font-mono">0</p>
+        <!-- ========================================== -->
+        <!-- نمای ۱: صفحه اصلی (انتخاب بخش بدون شلوغی)   -->
+        <!-- ========================================== -->
+        <section id="view-home" class="fade-in space-y-8">
+            <div class="text-center max-w-lg mx-auto pt-4 pb-2">
+                <h2 class="text-xl sm:text-2xl font-bold text-slate-900">بخش مورد نظر را انتخاب کنید</h2>
+                <p class="text-sm text-slate-500 mt-1.5">تمامی تنظیمات، کاربران و محتواها در دو فضای مجزا دسته‌بندی شده‌اند.</p>
+            </div>
+
+            <!-- دو کارت بزرگ و تمیز برای تفکیک کامل -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+
+                <!-- کارت بخش هوش مصنوعی -->
+                <div onclick="navigateTo('ai-hub', 'مدیریت هوش مصنوعی', 'کنترل مدل‌ها، محدودیت‌ها و دسترسی کاربران به AI')"
+                     class="group cursor-pointer bg-white rounded-3xl p-7 border border-slate-200/80 shadow-sm hover:shadow-xl hover:shadow-indigo-500/5 hover:border-indigo-300 transition-all duration-300 flex flex-col justify-between min-h-[240px]">
+                    <div class="flex items-start justify-between">
+                        <div class="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center group-hover:scale-110 group-hover:bg-indigo-600 group-hover:text-white transition-all duration-300">
+                            <i data-lucide="sparkles" class="w-7 h-7"></i>
+                        </div>
+                        <span class="text-xs font-medium px-3 py-1 rounded-full bg-slate-100 text-slate-600">۳ مدل فعال</span>
+                    </div>
+
+                    <div class="mt-8">
+                        <h3 class="text-xl font-bold text-slate-900 group-hover:text-indigo-600 transition-colors">بخش هوش مصنوعی</h3>
+                        <p class="text-sm text-slate-500 mt-2 leading-relaxed">مدیریت هسته پردازش، کنترل مصرف توکن، فیلترهای هوشمند و تعیین سطح دسترسی کاربران به AI.</p>
+                    </div>
+
+                    <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-medium text-indigo-600">
+                        <span>ورود به کنترل پنل AI</span>
+                        <i data-lucide="chevron-left" class="w-4 h-4 group-hover:-translate-x-1 transition-transform"></i>
+                    </div>
                 </div>
-                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                    <p class="text-xs text-slate-400 mb-1">فعالیت‌های AI</p>
-                    <p class="text-2xl font-bold text-white font-mono">0</p>
+
+                <!-- کارت بخش پیام‌رسان -->
+                <div onclick="navigateTo('messenger-hub', 'مدیریت پیام‌رسان', 'کنترل پیام‌ها، گروه‌ها، کانال‌ها و کاربران')"
+                     class="group cursor-pointer bg-white rounded-3xl p-7 border border-slate-200/80 shadow-sm hover:shadow-xl hover:shadow-sky-500/5 hover:border-sky-300 transition-all duration-300 flex flex-col justify-between min-h-[240px]">
+                    <div class="flex items-start justify-between">
+                        <div class="w-14 h-14 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center group-hover:scale-110 group-hover:bg-sky-600 group-hover:text-white transition-all duration-300">
+                            <i data-lucide="message-square" class="w-7 h-7"></i>
+                        </div>
+                        <span class="text-xs font-medium px-3 py-1 rounded-full bg-slate-100 text-slate-600">۱۴۲ آنلاین</span>
+                    </div>
+
+                    <div class="mt-8">
+                        <h3 class="text-xl font-bold text-slate-900 group-hover:text-sky-600 transition-colors">بخش پیام‌رسان</h3>
+                        <p class="text-sm text-slate-500 mt-2 leading-relaxed">نظارت بر پیام‌های گروه‌ها و کانال‌ها، حذف یا سنجاق محتوا، و مدیریت مسدودسازی کاربران.</p>
+                    </div>
+
+                    <div class="mt-6 pt-4 border-t border-slate-100 flex items-center justify-between text-xs font-medium text-sky-600">
+                        <span>ورود به کنترل پنل پیام‌رسان</span>
+                        <i data-lucide="chevron-left" class="w-4 h-4 group-hover:-translate-x-1 transition-transform"></i>
+                    </div>
                 </div>
-                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                    <p class="text-xs text-slate-400 mb-1">کاربران پیام‌رسان</p>
-                    <p class="text-2xl font-bold text-white font-mono">0</p>
+
+            </div>
+
+            <!-- دسترسی سریع به مدیریت کل کاربران (یک نوار بسیار ظریف در پایین) -->
+            <div onclick="navigateTo('users-global', 'کنترل یکپارچه کاربران', 'مدیریت دسترسی کاربران در هوش مصنوعی و پیام‌رسان')"
+                 class="cursor-pointer bg-white rounded-2xl p-4 sm:px-6 border border-slate-200/80 hover:border-slate-300 transition-all flex items-center justify-between">
+                <div class="flex items-center gap-4">
+                    <div class="w-10 h-10 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center">
+                        <i data-lucide="users" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h4 class="text-sm font-bold text-slate-800">لیست جامع کاربران</h4>
+                        <p class="text-xs text-slate-500">کنترل همزمان دسترسی هر کاربر در بخش AI و پیام‌رسان</p>
+                    </div>
                 </div>
-                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4">
-                    <p class="text-xs text-slate-400 mb-1">پیام‌های ثبت‌شده</p>
-                    <p class="text-2xl font-bold text-white font-mono">0</p>
+                <i data-lucide="chevron-left" class="w-5 h-5 text-slate-400"></i>
+            </div>
+        </section>
+
+        <!-- ========================================== -->
+        <!-- نمای ۲: مرکز کنترل هوش مصنوعی (AI Hub)     -->
+        <!-- ========================================== -->
+        <section id="view-ai-hub" class="hidden fade-in space-y-6">
+            <!-- تب‌های داخلی مینیمال -->
+            <div class="flex gap-2 p-1 bg-slate-200/60 rounded-2xl w-fit">
+                <button onclick="switchSubTab('ai', 'settings')" id="tab-ai-settings" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white text-slate-900 shadow-sm transition-all">تنظیمات هسته AI</button>
+                <button onclick="switchSubTab('ai', 'users')" id="tab-ai-users" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 transition-all">کنترل کاربران AI</button>
+            </div>
+
+            <!-- زیربخش تنظیمات هسته AI -->
+            <div id="sub-ai-settings" class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <!-- کنترل مدل و وضعیت -->
+                <div class="bg-white p-6 rounded-3xl border border-slate-200/80 space-y-5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-bold text-slate-800">وضعیت پاسخگویی هوشمند</span>
+                        <label class="relative inline-flex items-center cursor-pointer">
+                            <input type="checkbox" checked class="sr-only peer" onchange="showToast(this.checked ? 'هوش مصنوعی فعال شد' : 'هوش مصنوعی موقتاً متوقف شد')">
+                            <div class="w-11 h-6 bg-slate-200 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-indigo-600"></div>
+                        </label>
+                    </div>
+
+                    <div class="space-y-2">
+                        <label class="text-xs font-medium text-slate-500">مدل پردازشگر فعال</label>
+                        <select onchange="showToast('مدل پردازش تغییر یافت')" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-indigo-500">
+                            <option value="pro">نسخه پیشرفته (دقت بالا - مناسب تحلیل)</option>
+                            <option value="flash" selected>نسخه سریع (پاسخ آنی در چت)</option>
+                            <option value="safe">نسخه محافظه‌کار (فیلتر شدید محتوا)</option>
+                        </select>
+                    </div>
+
+                    <div class="space-y-2">
+                        <div class="flex justify-between text-xs">
+                            <span class="text-slate-500">سقف پیام روزانه هر کاربر</span>
+                            <span id="tokenLimitVal" class="font-bold text-indigo-600">۵۰ پیام</span>
+                        </div>
+                        <input type="range" min="10" max="200" step="10" value="50" oninput="document.getElementById('tokenLimitVal').innerText = this.value + ' پیام'" class="w-full accent-indigo-600 cursor-pointer">
+                    </div>
+                </div>
+
+                <!-- فیلترها و دستورات سیستمی -->
+                <div class="bg-white p-6 rounded-3xl border border-slate-200/80 space-y-4">
+                    <span class="text-sm font-bold text-slate-800 block">قوانین رفتاری هوش مصنوعی</span>
+                    <p class="text-xs text-slate-400">دستورالعمل پایه برای نحوه پاسخگویی به کاربران در گروه‌ها و چت خصوصی:</p>
+                    <textarea rows="3" class="w-full bg-slate-50 border border-slate-200 rounded-xl p-3 text-sm text-slate-700 focus:outline-none focus:border-indigo-500 resize-none">پاسخ‌ها کوتاه، مودبانه و دقیق باشند. از تولید محتوای خارج از قوانین جلوگیری شود.</textarea>
+                    <div class="flex justify-end">
+                        <button onclick="showToast('قوانین هوش مصنوعی ذخیره شد')" class="px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium rounded-xl transition-colors">ذخیره تغییرات</button>
+                    </div>
                 </div>
             </div>
 
-            <!-- دو کارت دسترسی سریع به بخش‌ها -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between gap-4">
-                    <div>
-                        <div class="flex items-center gap-2.5 text-sky-400 mb-2">
-                            <i data-lucide="bot" class="w-5 h-5"></i>
-                            <h2 class="font-bold text-sm text-white">نظارت بر هوش مصنوعی</h2>
-                        </div>
-                        <p class="text-xs text-slate-400 leading-relaxed">
-                            مشاهده کاربران متصل به هوش مصنوعی و رصد تمام فعالیت‌ها و درخواست‌های آن‌ها.
-                        </p>
-                    </div>
-                    <button onclick="switchPage('ai')" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white transition">
-                        ورود به بخش هوش مصنوعی
-                    </button>
+            <!-- زیربخش کنترل کاربران در هوش مصنوعی -->
+            <div id="sub-ai-users" class="hidden bg-white rounded-3xl border border-slate-200/80 overflow-hidden">
+                <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <h3 class="text-sm font-bold text-slate-800">دسترسی کاربران به سرویس‌های AI</h3>
+                    <input type="text" onkeyup="filterList(this.value, 'ai-user-item')" placeholder="جستجوی نام کاربر..." class="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-indigo-500 w-full sm:w-60">
                 </div>
-
-                <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col justify-between gap-4">
-                    <div>
-                        <div class="flex items-center gap-2.5 text-indigo-400 mb-2">
-                            <i data-lucide="message-circle" class="w-5 h-5"></i>
-                            <h2 class="font-bold text-sm text-white">نظارت بر پیام‌رسان</h2>
-                        </div>
-                        <p class="text-xs text-slate-400 leading-relaxed">
-                            کنترل کامل بر کاربران پیام‌رسان، وضعیت آنلاین بودن و نظارت بر تمامی پیام‌ها.
-                        </p>
-                    </div>
-                    <button onclick="switchPage('messenger')" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-white transition">
-                        ورود به بخش پیام‌رسان
-                    </button>
+                <div id="ai-users-list" class="divide-y divide-slate-100">
+                    <!-- آیتم‌ها با جاوااسکریپت رندر می‌شوند -->
                 </div>
             </div>
         </section>
 
-        <!-- ========================================================= -->
-        <!-- صفحه ۲: بخش هوش مصنوعی (کاربران + فعالیت‌ها) -->
-        <!-- ========================================================= -->
-        <section id="page-ai" class="page-section space-y-4">
-            
-            <!-- انتخاب بین کاربران AI و فعالیت‌های AI -->
-            <div class="flex items-center justify-between bg-slate-900 p-2 rounded-2xl border border-slate-800">
-                <div class="flex gap-1.5">
-                    <button onclick="switchSubTab('ai', 'users')" id="ai-tab-users" class="sub-tab active px-4 py-2 rounded-xl text-xs transition">
-                        کاربران هوش مصنوعی
-                    </button>
-                    <button onclick="switchSubTab('ai', 'activities')" id="ai-tab-activities" class="sub-tab px-4 py-2 rounded-xl text-xs text-slate-400 hover:text-white transition">
-                        فعالیت‌ها و درخواست‌ها
-                    </button>
-                </div>
-                <span class="text-[11px] text-slate-500 px-2 hidden sm:inline">پاک از داده آزمایشی</span>
+        <!-- ========================================== -->
+        <!-- نمای ۳: مرکز کنترل پیام‌رسان (Messenger Hub) -->
+        <!-- ========================================== -->
+        <section id="view-messenger-hub" class="hidden fade-in space-y-6">
+            <!-- منوی انتخاب بخش در پیام‌رسان -->
+            <div class="flex flex-wrap gap-2 p-1 bg-slate-200/60 rounded-2xl w-fit">
+                <button onclick="switchSubTab('msg', 'rooms')" id="tab-msg-rooms" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white text-slate-900 shadow-sm transition-all">گروه‌ها و کانال‌ها</button>
+                <button onclick="switchSubTab('msg', 'users')" id="tab-msg-users" class="px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 transition-all">کنترل کاربران پیام‌رسان</button>
             </div>
 
-            <!-- زیربخش ۱: کاربران هوش مصنوعی -->
-            <div id="ai-content-users" class="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center">
-                <div class="w-12 h-12 rounded-2xl bg-slate-800 text-sky-400 flex items-center justify-center mx-auto mb-3">
-                    <i data-lucide="users" class="w-6 h-6"></i>
+            <!-- زیربخش لیست گروه‌ها و کانال‌ها -->
+            <div id="sub-msg-rooms" class="space-y-4">
+                <div class="flex items-center justify-between">
+                    <p class="text-xs text-slate-500">برای مدیریت پیام‌ها و اعضا، روی گروه یا کانال مورد نظر کلیک کنید.</p>
+                    <button onclick="openNewRoomModal()" class="px-3.5 py-2 bg-sky-600 hover:bg-sky-700 text-white text-xs font-medium rounded-xl flex items-center gap-1.5 transition-colors">
+                        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                        <span>ایجاد جدید</span>
+                    </button>
                 </div>
-                <h3 class="text-sm font-bold text-white mb-1">هنوز کاربری در هوش مصنوعی ثبت نشده است</h3>
-                <p class="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
-                    لیست کاربران کاملاً خالی است. به محض اتصال کاربران واقعی، نام و وضعیت دسترسی آن‌ها در این بخش نمایش داده می‌شود.
-                </p>
+
+                <div id="rooms-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- کارت‌های گروه و کانال توسط JS ساخته می‌شوند -->
+                </div>
             </div>
 
-            <!-- زیربخش ۲: فعالیت‌های هوش مصنوعی -->
-            <div id="ai-content-activities" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center">
-                <div class="w-12 h-12 rounded-2xl bg-slate-800 text-sky-400 flex items-center justify-center mx-auto mb-3">
-                    <i data-lucide="activity" class="w-6 h-6"></i>
+            <!-- زیربخش کنترل کاربران در پیام‌رسان -->
+            <div id="sub-msg-users" class="hidden bg-white rounded-3xl border border-slate-200/80 overflow-hidden">
+                <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <h3 class="text-sm font-bold text-slate-800">وضعیت کاربران در پیام‌رسان</h3>
+                    <input type="text" onkeyup="filterList(this.value, 'msg-user-item')" placeholder="جستجوی کاربر..." class="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-sky-500 w-full sm:w-60">
                 </div>
-                <h3 class="text-sm font-bold text-white mb-1">هیچ فعالیتی ثبت نشده است</h3>
-                <p class="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
-                    تمامی دستورات و فعالیت‌های کاربران در هوش مصنوعی به صورت زنده در این صفحه قابل مشاهده خواهد بود.
-                </p>
+                <div id="msg-users-list" class="divide-y divide-slate-100">
+                    <!-- لیست کاربران پیام‌رسان -->
+                </div>
             </div>
         </section>
 
-        <!-- ========================================================= -->
-        <!-- صفحه ۳: بخش پیام‌رسان (کاربران + پیام‌ها) -->
-        <!-- ========================================================= -->
-        <section id="page-messenger" class="page-section space-y-4">
-            
-            <!-- انتخاب بین کاربران پیام‌رسان و پیام‌ها -->
-            <div class="flex items-center justify-between bg-slate-900 p-2 rounded-2xl border border-slate-800">
-                <div class="flex gap-1.5">
-                    <button onclick="switchSubTab('msg', 'users')" id="msg-tab-users" class="sub-tab active px-4 py-2 rounded-xl text-xs transition">
-                        کاربران پیام‌رسان
+        <!-- ======================================================== -->
+        <!-- نمای ۴: کنترل داخلی یک گروه یا کانال خاص (مرحله عمیق‌تر) -->
+        <!-- ======================================================== -->
+        <section id="view-room-detail" class="hidden fade-in space-y-5">
+            <!-- نوار اطلاعات و تنظیمات سریع اتاق -->
+            <div class="bg-white p-5 rounded-3xl border border-slate-200/80 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div class="flex items-center gap-3.5">
+                    <div id="roomDetailIcon" class="w-12 h-12 rounded-2xl bg-sky-50 text-sky-600 flex items-center justify-center">
+                        <i data-lucide="hash" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <h2 id="roomDetailName" class="text-base font-bold text-slate-900">نام گروه</h2>
+                            <span id="roomDetailType" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-600">گروه</span>
+                        </div>
+                        <p id="roomDetailStats" class="text-xs text-slate-400 mt-0.5">۱۲۴ عضو • فعال</p>
+                    </div>
+                </div>
+
+                <!-- کنترل‌های سریع وضعیت گروه/کانال -->
+                <div class="flex items-center gap-2">
+                    <button id="toggleLockBtn" onclick="toggleRoomLock()" class="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-medium text-slate-700 flex items-center gap-1.5 transition-colors">
+                        <i data-lucide="lock" class="w-3.5 h-3.5"></i>
+                        <span>قفل ارسال پیام</span>
                     </button>
-                    <button onclick="switchSubTab('msg', 'messages')" id="msg-tab-messages" class="sub-tab px-4 py-2 rounded-xl text-xs text-slate-400 hover:text-white transition">
-                        پیام‌ها و گفتگوها
+                    <button onclick="clearAllMessages()" class="px-3.5 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-medium flex items-center gap-1.5 transition-colors">
+                        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        <span>پاکسازی پیام‌ها</span>
                     </button>
                 </div>
-                <span class="text-[11px] text-slate-500 px-2 hidden sm:inline">پاک از داده آزمایشی</span>
             </div>
 
-            <!-- زیربخش ۱: کاربران پیام‌رسان -->
-            <div id="msg-content-users" class="bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center">
-                <div class="w-12 h-12 rounded-2xl bg-slate-800 text-indigo-400 flex items-center justify-center mx-auto mb-3">
-                    <i data-lucide="user-check" class="w-6 h-6"></i>
+            <!-- مدیریت پیام‌های اخیر گروه/کانال -->
+            <div class="bg-white rounded-3xl border border-slate-200/80 overflow-hidden">
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
+                    <span class="text-sm font-bold text-slate-800">پیام‌های اخیر و نظارت</span>
+                    <span class="text-xs text-slate-400">امکان حذف یا سنجاق پیام</span>
                 </div>
-                <h3 class="text-sm font-bold text-white mb-1">هیچ کاربری در پیام‌رسان وجود ندارد</h3>
-                <p class="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
-                    کاربر آزمایشی در سیستم قرار نگرفته است. با ورود کاربران واقعی، کنترل حساب، مسدودسازی و وضعیت آنلاین آن‌ها در اینجا نمایش داده می‌شود.
-                </p>
-            </div>
 
-            <!-- زیربخش ۲: پیام‌های پیام‌رسان -->
-            <div id="msg-content-messages" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-8 text-center">
-                <div class="w-12 h-12 rounded-2xl bg-slate-800 text-indigo-400 flex items-center justify-center mx-auto mb-3">
-                    <i data-lucide="messages-square" class="w-6 h-6"></i>
+                <div id="room-messages-list" class="divide-y divide-slate-100 max-h-[380px] overflow-y-auto">
+                    <!-- پیام‌ها اینجا رندر می‌شوند -->
                 </div>
-                <h3 class="text-sm font-bold text-white mb-1">هیچ پیامی رد و بدل نشده است</h3>
-                <p class="text-xs text-slate-400 max-w-sm mx-auto leading-relaxed">
-                    تمام پیام‌ها و گفتگوهای کاربران پیام‌رسان به صورت منظم و لحظه‌ای در این بخش قابل نظارت خواهند بود.
-                </p>
+
+                <!-- ارسال پیام اطلاعیه مدیر در گروه/کانال -->
+                <div class="p-3 bg-slate-50 border-t border-slate-100 flex gap-2">
+                    <input id="adminMsgInput" type="text" placeholder="ارسال پیام با عنوان مدیر..." class="flex-1 bg-white border border-slate-200 rounded-xl px-4 py-2 text-xs focus:outline-none focus:border-sky-500">
+                    <button onclick="sendAdminMessage()" class="px-4 py-2 bg-sky-600 hover:bg-sky-700 text-white text-xs font-medium rounded-xl transition-colors">ارسال</button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ======================================================== -->
+        <!-- نمای ۵: کنترل جامع کاربران در هر دو بخش                  -->
+        <!-- ======================================================== -->
+        <section id="view-users-global" class="hidden fade-in space-y-4">
+            <div class="bg-white rounded-3xl border border-slate-200/80 overflow-hidden">
+                <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div>
+                        <h3 class="text-sm font-bold text-slate-800">مدیریت یکپارچه دسترسی‌ها</h3>
+                        <p class="text-xs text-slate-400 mt-0.5">تغییر وضعیت هر کاربر به صورت آنی اعمال می‌شود</p>
+                    </div>
+                    <input type="text" onkeyup="filterList(this.value, 'global-user-item')" placeholder="جستجوی نام یا شناسه..." class="bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-indigo-500 w-full sm:w-64">
+                </div>
+                <div id="global-users-list" class="divide-y divide-slate-100">
+                    <!-- لیست جامع کاربران -->
+                </div>
             </div>
         </section>
 
     </main>
 
+    <!-- اعلان شناور بسیار ظریف (Toast) به جای Alert -->
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg opacity-0 pointer-events-none transition-all duration-300 flex items-center gap-2">
+        <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-400"></i>
+        <span id="toastText">عملیات انجام شد</span>
+    </div>
+
+    <!-- مودال ساده ساخت گروه/کانال جدید -->
+    <div id="newRoomModal" class="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs hidden items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 space-y-4 shadow-2xl fade-in">
+            <h3 class="text-base font-bold text-slate-900">ایجاد گروه یا کانال جدید</h3>
+            <div class="space-y-3">
+                <div>
+                    <label class="text-xs text-slate-500 block mb-1">نام فضا</label>
+                    <input id="newRoomName" type="text" placeholder="مثلاً: کانال اطلاعیه‌های رسمی" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-sky-500">
+                </div>
+                <div>
+                    <label class="text-xs text-slate-500 block mb-1">نوع فضا</label>
+                    <select id="newRoomType" class="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2 text-sm focus:outline-none focus:border-sky-500">
+                        <option value="group">گروه گفتگو (تعاملی)</option>
+                        <option value="channel">کانال اطلاع‌رسانی (فقط مدیر)</option>
+                    </select>
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeNewRoomModal()" class="px-4 py-2 rounded-xl text-xs font-medium text-slate-600 hover:bg-slate-100">انصراف</button>
+                <button onclick="createNewRoom()" class="px-4 py-2 rounded-xl text-xs font-medium bg-sky-600 text-white hover:bg-sky-700">ایجاد</button>
+            </div>
+        </div>
+    </div>
+
     <script>
-        // فعال‌سازی آیکون‌ها
-        lucide.createIcons();
+        // ==========================================
+        // داده‌های نمونه سیستم (State)
+        // ==========================================
+        const state = {
+            history: [], // پشته تاریخچه برای دکمه بازگشت
+            currentView: 'home',
+            selectedRoomId: null,
+            users: [
+                { id: 1, name: 'سارا محمدی', role: 'کاربر ویژه', aiAccess: true, msgAccess: true, usage: '۳۲/۵۰' },
+                { id: 2, name: 'امیرحسین رضایی', role: 'مدیر میانی', aiAccess: true, msgAccess: true, usage: '۱۲/۵۰' },
+                { id: 3, name: 'نگین کریمی', role: 'کاربر عادی', aiAccess: false, msgAccess: true, usage: '۰/۵۰' },
+                { id: 4, name: 'علیرضا تهرانی', role: 'کاربر عادی', aiAccess: true, msgAccess: false, usage: '۴۸/۵۰' },
+            ],
+            rooms: [
+                {
+                    id: 101,
+                    name: 'گروه پشتیبانی و پرسش هوش مصنوعی',
+                    type: 'group',
+                    members: 340,
+                    locked: false,
+                    messages: [
+                        { id: 1, sender: 'سارا محمدی', text: 'سلام، چطور می‌تونم محدودیت روزانه مدل جدید رو چک کنم؟', time: '۱۰:۱۵', pinned: true },
+                        { id: 2, sender: 'امیرحسین رضایی', text: 'از بخش تنظیمات پروفایل قابل مشاهده است.', time: '۱۰:۱۸', pinned: false },
+                        { id: 3, sender: 'علیرضا تهرانی', text: 'لینک تبلیغاتی نامرتبط در گروه...', time: '۱۰:۲۲', pinned: false }
+                    ]
+                },
+                {
+                    id: 102,
+                    name: 'کانال اطلاعیه‌ها و بروزرسانی‌ها',
+                    type: 'channel',
+                    members: 1250,
+                    locked: true,
+                    messages: [
+                        { id: 1, sender: 'مدیریت سیستم', text: 'نسخه جدید موتور پردازش زبان طبیعی با سرعت ۲ برابر فعال شد.', time: 'دیروز', pinned: true }
+                    ]
+                },
+                {
+                    id: 103,
+                    name: 'گروه هم‌اندیشی توسعه‌دهندگان',
+                    type: 'group',
+                    members: 89,
+                    locked: false,
+                    messages: [
+                        { id: 1, sender: 'نگین کریمی', text: 'API جدید خیلی تمیز و بدون تاخیر کار می‌کنه.', time: '۰۹:۴۰', pinned: false }
+                    ]
+                }
+            ]
+        };
 
-        // جلوگیری از زوم با ژست‌های حرکتی در iOS و موبایل
-        document.addEventListener('gesturestart', function (e) {
-            e.preventDefault();
-        });
+        // ==========================================
+        // سیستم ناوبری و دکمه بازگشت (Navigation)
+        // ==========================================
+        function navigateTo(viewId, title, subtitle, pushHistory = true) {
+            if (pushHistory && state.currentView !== viewId) {
+                state.history.push({
+                    view: state.currentView,
+                    title: document.getElementById('pageTitle').innerText,
+                    subtitle: document.getElementById('pageSubtitle').innerText
+                });
+            }
 
-        // تابع جابجایی بین ۳ صفحه اصلی
-        function switchPage(pageName) {
-            // مخفی کردن تمام صفحات
-            document.querySelectorAll('.page-section').forEach(sec => {
-                sec.classList.remove('active');
-            });
+            // مخفی کردن تمام نماها
+            document.querySelectorAll('main > section').forEach(sec => sec.classList.add('hidden'));
 
-            // نمایش صفحه انتخاب‌شده
-            const target = document.getElementById('page-' + pageName);
+            // نمایش نمای جدید
+            const target = document.getElementById('view-' + viewId);
             if (target) {
-                target.classList.add('active');
+                target.classList.remove('hidden');
             }
 
-            // تغییر حالت دکمه منو
-            document.querySelectorAll('.main-tab').forEach(btn => {
-                btn.classList.remove('active');
-            });
-            document.getElementById('nav-' + pageName).classList.add('active');
+            // بروزرسانی هدر و دکمه بازگشت کوچک
+            document.getElementById('pageTitle').innerText = title;
+            document.getElementById('pageSubtitle').innerText = subtitle || '';
+            state.currentView = viewId;
+
+            const backBtn = document.getElementById('backBtn');
+            if (state.history.length > 0) {
+                backBtn.classList.remove('hidden');
+            } else {
+                backBtn.classList.add('hidden');
+            }
+
+            renderAll();
         }
 
-        // تابع جابجایی بین تب‌های داخلی (کاربران / فعالیت‌ها یا پیام‌ها)
-        function switchSubTab(section, tabName) {
+        function goBack() {
+            if (state.history.length === 0) return;
+            const prev = state.history.pop();
+            navigateTo(prev.view, prev.title, prev.subtitle, false);
+        }
+
+        // تغییر تب‌های داخلی
+        function switchSubTab(section, tab) {
             if (section === 'ai') {
-                document.getElementById('ai-content-users').classList.toggle('hidden', tabName !== 'users');
-                document.getElementById('ai-content-activities').classList.toggle('hidden', tabName !== 'activities');
+                document.getElementById('sub-ai-settings').classList.toggle('hidden', tab !== 'settings');
+                document.getElementById('sub-ai-users').classList.toggle('hidden', tab !== 'users');
 
-                document.getElementById('ai-tab-users').classList.toggle('active', tabName === 'users');
-                document.getElementById('ai-tab-users').classList.toggle('text-slate-400', tabName !== 'users');
-
-                document.getElementById('ai-tab-activities').classList.toggle('active', tabName === 'activities');
-                document.getElementById('ai-tab-activities').classList.toggle('text-slate-400', tabName !== 'activities');
+                document.getElementById('tab-ai-settings').className = tab === 'settings'
+                    ? 'px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white text-slate-900 shadow-sm transition-all'
+                    : 'px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 transition-all';
+                document.getElementById('tab-ai-users').className = tab === 'users'
+                    ? 'px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white text-slate-900 shadow-sm transition-all'
+                    : 'px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 transition-all';
             } else if (section === 'msg') {
-                document.getElementById('msg-content-users').classList.toggle('hidden', tabName !== 'users');
-                document.getElementById('msg-content-messages').classList.toggle('hidden', tabName !== 'messages');
+                document.getElementById('sub-msg-rooms').classList.toggle('hidden', tab !== 'rooms');
+                document.getElementById('sub-msg-users').classList.toggle('hidden', tab !== 'users');
 
-                document.getElementById('msg-tab-users').classList.toggle('active', tabName === 'users');
-                document.getElementById('msg-tab-users').classList.toggle('text-slate-400', tabName !== 'users');
-
-                document.getElementById('msg-tab-messages').classList.toggle('active', tabName === 'messages');
-                document.getElementById('msg-tab-messages').classList.toggle('text-slate-400', tabName !== 'messages');
+                document.getElementById('tab-msg-rooms').className = tab === 'rooms'
+                    ? 'px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white text-slate-900 shadow-sm transition-all'
+                    : 'px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 transition-all';
+                document.getElementById('tab-msg-users').className = tab === 'users'
+                    ? 'px-4 py-2 rounded-xl text-xs sm:text-sm font-medium bg-white text-slate-900 shadow-sm transition-all'
+                    : 'px-4 py-2 rounded-xl text-xs sm:text-sm font-medium text-slate-600 hover:text-slate-900 transition-all';
             }
         }
+
+        // ==========================================
+        // رندر کردن لیست‌ها و کنترل‌ها
+        // ==========================================
+        function renderAll() {
+            renderAIUsers();
+            renderMsgUsers();
+            renderGlobalUsers();
+            renderRooms();
+            if (state.currentView === 'room-detail' && state.selectedRoomId) {
+                renderRoomDetail(state.selectedRoomId);
+            }
+            lucide.createIcons();
+        }
+
+        // رندر کاربران بخش AI
+        function renderAIUsers() {
+            const container = document.getElementById('ai-users-list');
+            container.innerHTML = state.users.map(u => `
+                <div class="ai-user-item p-4 sm:px-6 flex items-center justify-between hover:bg-slate-50/70 transition-colors" data-name="${u.name}">
+                    <div class="flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-full bg-indigo-50 text-indigo-600 font-bold text-xs flex items-center justify-center">
+                            ${u.name.charAt(0)}
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-slate-800">${u.name}</p>
+                            <p class="text-[11px] text-slate-400">مصرف امروز: ${u.usage} پیام</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="text-xs ${u.aiAccess ? 'text-emerald-600' : 'text-rose-500'} font-medium">
+                            ${u.aiAccess ? 'مجاز' : 'مسدود'}
+                        </span>
+                        <button onclick="toggleUserAccess(${u.id}, 'ai')" class="px-3 py-1.5 rounded-xl text-xs font-medium border ${u.aiAccess ? 'border-slate-200 text-slate-600 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200' : 'bg-indigo-600 text-white border-transparent'} transition-colors">
+                            ${u.aiAccess ? 'قطع دسترسی' : 'فعال‌سازی'}
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // رندر کاربران بخش پیام‌رسان
+        function renderMsgUsers() {
+            const container = document.getElementById('msg-users-list');
+            container.innerHTML = state.users.map(u => `
+                <div class="msg-user-item p-4 sm:px-6 flex items-center justify-between hover:bg-slate-50/70 transition-colors" data-name="${u.name}">
+                    <div class="flex items-center gap-3">
+                        <div class="w-9 h-9 rounded-full bg-sky-50 text-sky-600 font-bold text-xs flex items-center justify-center">
+                            ${u.name.charAt(0)}
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-slate-800">${u.name}</p>
+                            <p class="text-[11px] text-slate-400">${u.role}</p>
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3">
+                        <span class="text-xs ${u.msgAccess ? 'text-emerald-600' : 'text-rose-500'} font-medium">
+                            ${u.msgAccess ? 'فعال در چت' : 'محدود شده'}
+                        </span>
+                        <button onclick="toggleUserAccess(${u.id}, 'msg')" class="px-3 py-1.5 rounded-xl text-xs font-medium border ${u.msgAccess ? 'border-slate-200 text-slate-600 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200' : 'bg-sky-600 text-white border-transparent'} transition-colors">
+                            ${u.msgAccess ? 'مسدودسازی' : 'رفع مسدودیت'}
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // رندر کنترل یکپارچه کاربران (هر دو بخش در یک نگاه)
+        function renderGlobalUsers() {
+            const container = document.getElementById('global-users-list');
+            container.innerHTML = state.users.map(u => `
+                <div class="global-user-item p-4 sm:px-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-slate-50/70 transition-colors" data-name="${u.name}">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-700 font-bold text-sm flex items-center justify-center">
+                            ${u.name.charAt(0)}
+                        </div>
+                        <div>
+                            <p class="text-sm font-bold text-slate-800">${u.name}</p>
+                            <p class="text-xs text-slate-400">${u.role}</p>
+                        </div>
+                    </div>
+
+                    <div class="flex items-center gap-2 self-end sm:self-auto">
+                        <button onclick="toggleUserAccess(${u.id}, 'ai')" class="px-3 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-all ${u.aiAccess ? 'bg-indigo-50 text-indigo-700 border border-indigo-200/70' : 'bg-slate-100 text-slate-400'}">
+                            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                            <span>هوش مصنوعی: ${u.aiAccess ? 'باز' : 'بسته'}</span>
+                        </button>
+                        <button onclick="toggleUserAccess(${u.id}, 'msg')" class="px-3 py-1.5 rounded-xl text-xs font-medium flex items-center gap-1.5 transition-all ${u.msgAccess ? 'bg-sky-50 text-sky-700 border border-sky-200/70' : 'bg-slate-100 text-slate-400'}">
+                            <i data-lucide="message-square" class="w-3.5 h-3.5"></i>
+                            <span>پیام‌رسان: ${u.msgAccess ? 'باز' : 'بسته'}</span>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // رندر کارت‌های گروه‌ها و کانال‌ها
+        function renderRooms() {
+            const container = document.getElementById('rooms-grid');
+            container.innerHTML = state.rooms.map(r => `
+                <div onclick="openRoom(${r.id})" class="cursor-pointer bg-white p-5 rounded-3xl border border-slate-200/80 hover:border-sky-300 hover:shadow-md transition-all flex items-center justify-between group">
+                    <div class="flex items-center gap-3.5">
+                        <div class="w-11 h-11 rounded-2xl ${r.type === 'channel' ? 'bg-amber-50 text-amber-600' : 'bg-sky-50 text-sky-600'} flex items-center justify-center">
+                            <i data-lucide="${r.type === 'channel' ? 'megaphone' : 'users'}" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h4 class="text-sm font-bold text-slate-800 group-hover:text-sky-600 transition-colors">${r.name}</h4>
+                                ${r.locked ? '<i data-lucide="lock" class="w-3.5 h-3.5 text-slate-400"></i>' : ''}
+                            </div>
+                            <p class="text-xs text-slate-400 mt-1">${r.type === 'channel' ? 'کانال' : 'گروه'} • ${r.members} عضو • ${r.messages.length} پیام اخیر</p>
+                        </div>
+                    </div>
+                    <i data-lucide="chevron-left" class="w-4 h-4 text-slate-400 group-hover:-translate-x-1 transition-transform"></i>
+                </div>
+            `).join('');
+        }
+
+        // باز کردن صفحه کنترل داخلی گروه یا کانال
+        function openRoom(roomId) {
+            state.selectedRoomId = roomId;
+            const room = state.rooms.find(r => r.id === roomId);
+            if (!room) return;
+            navigateTo('room-detail', room.name, `مدیریت محتوا و پیام‌های ${room.type === 'channel' ? 'کانال' : 'گروه'}`);
+        }
+
+        function renderRoomDetail(roomId) {
+            const room = state.rooms.find(r => r.id === roomId);
+            if (!room) return;
+
+            document.getElementById('roomDetailName').innerText = room.name;
+            document.getElementById('roomDetailType').innerText = room.type === 'channel' ? 'کانال' : 'گروه';
+            document.getElementById('roomDetailStats').innerText = `${room.members} عضو • ${room.locked ? 'ارسال پیام محدود شده' : 'گفتگو باز است'}`;
+
+            const lockBtn = document.getElementById('toggleLockBtn');
+            lockBtn.innerHTML = room.locked
+                ? `<i data-lucide="unlock" class="w-3.5 h-3.5 text-emerald-600"></i><span class="text-emerald-700">باز کردن ارسال پیام</span>`
+                : `<i data-lucide="lock" class="w-3.5 h-3.5"></i><span>قفل ارسال پیام</span>`;
+
+            const msgContainer = document.getElementById('room-messages-list');
+            if (room.messages.length === 0) {
+                msgContainer.innerHTML = `<div class="p-8 text-center text-xs text-slate-400">هیچ پیامی در این فضا وجود ندارد.</div>`;
+                return;
+            }
+
+            msgContainer.innerHTML = room.messages.map(m => `
+                <div class="p-4 sm:px-5 flex items-start justify-between gap-4 ${m.pinned ? 'bg-amber-50/40' : 'hover:bg-slate-50/60'} transition-colors">
+                    <div class="space-y-1">
+                        <div class="flex items-center gap-2">
+                            <span class="text-xs font-bold text-slate-800">${m.sender}</span>
+                            <span class="text-[10px] text-slate-400">${m.time}</span>
+                            ${m.pinned ? '<span class="text-[10px] px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium">سنجاق شده</span>' : ''}
+                        </div>
+                        <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">${m.text}</p>
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button onclick="togglePinMessage(${room.id}, ${m.id})" title="سنجاق کردن" class="p-1.5 rounded-lg text-slate-400 hover:text-amber-600 hover:bg-amber-50 transition-colors">
+                            <i data-lucide="pin" class="w-3.5 h-3.5"></i>
+                        </button>
+                        <button onclick="deleteMessage(${room.id}, ${m.id})" title="حذف پیام" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // ==========================================
+        // عملیات کنترلی (Actions)
+        // ==========================================
+        function toggleUserAccess(userId, section) {
+            const user = state.users.find(u => u.id === userId);
+            if (!user) return;
+
+            if (section === 'ai') {
+                user.aiAccess = !user.aiAccess;
+                showToast(`دسترسی AI برای ${user.name} ${user.aiAccess ? 'فعال' : 'مسدود'} شد`);
+            } else {
+                user.msgAccess = !user.msgAccess;
+                showToast(`دسترسی پیام‌رسان برای ${user.name} ${user.msgAccess ? 'فعال' : 'مسدود'} شد`);
+            }
+            renderAll();
+        }
+
+        function toggleRoomLock() {
+            const room = state.rooms.find(r => r.id === state.selectedRoomId);
+            if (!room) return;
+            room.locked = !room.locked;
+            showToast(room.locked ? 'ارسال پیام برای اعضا قفل شد' : 'ارسال پیام آزاد شد');
+            renderAll();
+        }
+
+        function deleteMessage(roomId, msgId) {
+            const room = state.rooms.find(r => r.id === roomId);
+            if (!room) return;
+            room.messages = room.messages.filter(m => m.id !== msgId);
+            showToast('پیام حذف شد');
+            renderAll();
+        }
+
+        function togglePinMessage(roomId, msgId) {
+            const room = state.rooms.find(r => r.id === roomId);
+            if (!room) return;
+            const msg = room.messages.find(m => m.id === msgId);
+            if (msg) {
+                msg.pinned = !msg.pinned;
+                showToast(msg.pinned ? 'پیام سنجاق شد' : 'پیام از سنجاق خارج شد');
+                renderAll();
+            }
+        }
+
+        function clearAllMessages() {
+            const room = state.rooms.find(r => r.id === state.selectedRoomId);
+            if (!room) return;
+            room.messages = [];
+            showToast('تمامی پیام‌های این فضا پاکسازی شد');
+            renderAll();
+        }
+
+        function sendAdminMessage() {
+            const input = document.getElementById('adminMsgInput');
+            const text = input.value.trim();
+            if (!text) return;
+
+            const room = state.rooms.find(r => r.id === state.selectedRoomId);
+            if (!room) return;
+
+            room.messages.push({
+                id: Date.now(),
+                sender: 'مدیریت سیستم',
+                text: text,
+                time: 'هم‌اکنون',
+                pinned: false
+            });
+            input.value = '';
+            showToast('پیام مدیر ارسال شد');
+            renderAll();
+        }
+
+        // جستجو در لیست کاربران
+        function filterList(query, itemClass) {
+            const q = query.toLowerCase();
+            document.querySelectorAll('.' + itemClass).forEach(el => {
+                const name = el.getAttribute('data-name').toLowerCase();
+                el.style.display = name.includes(q) ? 'flex' : 'none';
+            });
+        }
+
+        // مدیریت مودال ایجاد گروه/کانال
+        function openNewRoomModal() {
+            const modal = document.getElementById('newRoomModal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeNewRoomModal() {
+            const modal = document.getElementById('newRoomModal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function createNewRoom() {
+            const name = document.getElementById('newRoomName').value.trim();
+            const type = document.getElementById('newRoomType').value;
+            if (!name) return;
+
+            state.rooms.unshift({
+                id: Date.now(),
+                name: name,
+                type: type,
+                members: 1,
+                locked: type === 'channel',
+                messages: []
+            });
+
+            document.getElementById('newRoomName').value = '';
+            closeNewRoomModal();
+            showToast(`${type === 'channel' ? 'کانال' : 'گروه'} جدید ایجاد شد`);
+            renderAll();
+        }
+
+        // نمایش اعلان کوچک (Toast)
+        let toastTimeout;
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            document.getElementById('toastText').innerText = message;
+            toast.classList.remove('opacity-0', 'translate-y-2');
+
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-2');
+            }, 2500);
+        }
+
+        // راه‌اندازی اولیه
+        window.onload = () => {
+            renderAll();
+        };
     </script>
-<script src="/js/panel.js"></script>
+<script src="/js/dev-panel.js?v=1"></script>
 </body>
 </html>

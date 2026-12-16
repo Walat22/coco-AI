@@ -70,7 +70,7 @@ r.get('/auth/google/callback', ah(async (req, res) => {
   if (u.status !== 'active') return res.status(403).send(page('حساب شما مسدود شده است'));
   if (st.lid) { // مرورگر Chrome فقط نتیجه را برای برنامه ثبت می‌کند
     await db.q("UPDATE login_requests SET user_id=$1 WHERE id=$2 AND user_id IS NULL AND created_at>now()-interval '10 minutes'", [u.id, st.lid]);
-    return res.redirect('coco://auth-complete');
+    return res.send(page('ورود انجام شد ✓ در حال بازگشت به کوکو…') + '<script>setTimeout(function(){location.href="coco://login"},300)</script>');
   }
   A.setSession(res, u.id, true);
   res.redirect('/');
@@ -90,17 +90,4 @@ r.get('/ext-login/poll', lim(300e3, 200), ah(async (req, res) => {
   A.setSession(res, row.user_id, true);
   res.json({ ok: true });
 }));
-
-r.post('/auth/google/native', lim(600e3, 20), ah(async (req, res) => {
-  const credential = String((req.body && req.body.credential) || '');
-  if (!credential || credential.length > 10000)
-    return res.status(400).json({ error: 'توکن گوگل نامعتبر است' });
-  const g = await A.verifyGoogle(credential);
-  const u = await A.upsertGoogleUser(g);
-  if (u.status !== 'active')
-    return res.status(403).json({ error: 'حساب کاربری فعال نیست' });
-  A.setSession(res, u.id, true);
-  res.json({ ok: true });
-}));
-
 module.exports = r;
