@@ -35,7 +35,7 @@ public class MainActivity extends BridgeActivity {
 # Configure secure PKCS12 release signing for GitHub Actions.
 gradle = pathlib.Path("android/app/build.gradle")
 g = gradle.read_text()
-start = re.search(r"android\\s*\\{", g)
+start = re.search(r"android\s*\{", g)
 if not start:
     raise SystemExit("ERROR: android block not found in build.gradle")
 
@@ -64,7 +64,7 @@ signing = """
 """
 if "signingConfigs" not in block:
     g = g[:start.end()] + signing + g[start.end():]
-    start = re.search(r"android\\s*\\{", g)
+    start = re.search(r"android\s*\{", g)
     depth = 1
     i = start.end()
     while i < len(g) and depth:
@@ -73,12 +73,12 @@ if "signingConfigs" not in block:
         i += 1
     block = g[start.end():i-1]
 
-bt = re.search(r"buildTypes\\s*\\{", block)
+bt = re.search(r"buildTypes\s*\{", block)
 if bt:
-    rel = re.search(r"release\\s*\\{", block[bt.end():])
+    rel = re.search(r"release\s*\{", block[bt.end():])
     if rel:
         pos = start.end() + bt.end() + rel.end()
-        g = g[:pos] + "\\n            signingConfig signingConfigs.release" + g[pos:]
+        g = g[:pos] + "\n            signingConfig signingConfigs.release" + g[pos:]
     else:
         pos = start.end() + len(block)
         g = g[:pos] + """
