@@ -89,9 +89,44 @@ r.post('/msgr/contacts', ah(async (q, res) => {
   if (p > 0 && p !== q.user.id) await db.q('INSERT INTO mc(owner,peer) SELECT $1,id FROM users WHERE id=$2 ON CONFLICT DO NOTHING', [q.user.id, p]);
   res.json({ ok: true });
 }));
-r.get('/msgr/ice', (q, res) => {
+let meteredIceCache = null;
+let meteredIceCacheAt = 0;
+
+r.get('/msgr/ice', async (q, res) => {
   const servers = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }];
-  if (process.env.TURN_URL) servers.push({ urls: process.env.TURN_URL.split(',').map((x) => x.trim()), username: process.env.TURN_USER, credential: process.env.TURN_PASS });
+  const key = process.env.METERED_API_KEY;
+
+  if (key) {
+    try {
+      if (!meteredIceCache || Date.now() - meteredIceCacheAt > 300000) {
+        const response = await fetch(
+          'https://coco-call.metered.live/api/v1/turn/credentials?apiKey=' + encodeURIComponent(key)
+        );
+        if (!response.ok) throw new Error('Metered API HTTP ' + response.status);
+        const data = await response.json();
+        if (!Array.isArray(data) || !data.length) throw new Error('Invalid Metered ICE response');
+        meteredIceCache = data;
+        meteredIceCacheAt = Date.now();
+      }
+      servers.push(...meteredIceCache);
+    } catch (err) {
+      console.warn('[Messenger] Metered TURN unavailable:', err.message);
+      if (process.env.TURN_URL) {
+        servers.push({
+          urls: process.env.TURN_URL.split(',').map((x) => x.trim()),
+          username: process.env.TURN_USER,
+          credential: process.env.TURN_PASS
+        });
+      }
+    }
+  } else if (process.env.TURN_URL) {
+    servers.push({
+      urls: process.env.TURN_URL.split(',').map((x) => x.trim()),
+      username: process.env.TURN_USER,
+      credential: process.env.TURN_PASS
+    });
+  }
+
   res.json({ servers });
 });
 r.get('/msgr/me', ah(async (q,res)=>{const a=await admin();res.json({id:q.user.id,username:q.user.username,admin:q.user.is_admin,support_id:a&&a.id||null,name:q.user.name||'',photo:q.user.photo||''});}));
