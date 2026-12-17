@@ -41,6 +41,16 @@ document.addEventListener('click', function (e) {
 });
 // دکمه خانه کنار بازگشت
 $('backBtn').insertAdjacentHTML('afterend', '<button id="homeBtn" class="p-2 rounded-xl hover:bg-slate-100 active:scale-95 transition" title="خانه">🏠</button>');
-$('homeBtn').onclick = function () { state.history = []; navigateTo('view-home', 'داشبورد', '', false); };
+$('homeBtn').onclick = function () { state.history = []; navigateTo('home', 'داشبورد', '', false); };
+$('view-messenger-hub').insertAdjacentHTML('beforeend', '<div id="tickets" class="bg-white rounded-3xl border border-slate-200/80 overflow-hidden mt-4"></div>');
+function tickets() {
+  api('/api/msgr/reports').then(function (j) {
+    $('tickets').innerHTML = '<div class="p-5 border-b border-slate-100 text-sm font-bold text-slate-800">پیام‌های پشتیبانی و گزارش‌ها</div>' + (j.items.map(function (r) {
+      return '<div class="p-4 sm:px-6 border-b border-slate-100 space-y-2"><div class="text-xs text-slate-500" dir="ltr">@' + esc(r.username || r.src) + '</div><div class="text-sm text-slate-800">' + esc(r.text) + '</div><div class="flex gap-2"><input id="r-' + r.id + '" placeholder="پاسخ شما" class="flex-1 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">' + b('ans', r.src + ':' + r.id, 'ارسال پاسخ') + b('lim', (r.about || r.src) + ':msg', 'محدود کردن') + '</div></div>';
+    }).join('') || '<div class="p-6 text-sm text-slate-500">پیامی ثبت نشده</div>');
+  }).catch(function () { });
+}
+document.addEventListener('click', function (e) { var x = e.target.closest('[data-a=ans]'); if (!x) return; var p = x.dataset.id.split(':'), v = $('r-' + p[1]).value.trim(); if (v) api('/api/msgr/send', 'POST', { to: +p[0], body: { sup: true, cid: 's' + Date.now(), text: v } }).then(function () { say('پاسخ ارسال شد'); $('r-' + p[1]).value = ''; }).catch(function (er) { say(er.message); }); });
+tickets(); setInterval(tickets, 15000);
 load(); setInterval(load, 30000);
 })();

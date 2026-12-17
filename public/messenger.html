@@ -2126,7 +2126,7 @@
       <div class="chat-header-info" onclick="toggleRightInfoPanel()">
         <div id="activeChatAvatar" class="avatar" style="width:40px; height:40px; font-size:15px;"></div>
         <div class="chat-header-titles">
-          <div id="activeChatTitle" class="chat-header-name">مریم حسینی</div>
+          <div id="activeChatTitle" class="chat-header-name"></div>
           <div id="activeChatStatus" class="chat-header-status online">آنلاین</div>
         </div>
       </div>
@@ -2611,15 +2611,14 @@ const state = {
     name: 'علی احمدی',
     phone: '+98 912 345 6789',
     email: 'ali.ahmadi@coco.app',
-    username: 'ali_ahmadi',
+    username: '',
     bio: 'طراح محصول و توسعه‌دهنده وب • عاشق سادگی و سرعت 🚀',
     avatarType: 'initials', // 'initials' | 'image' | 'preset'
     avatarUrl: '',
     avatarPreset: null,
     gradient: 'linear-gradient(135deg, #229ED9, #1976d2)'
   },
-  stories: [
-    {
+  stories: [{
       id: 'story_me',
       userId: 'me',
       name: 'استوری من',
@@ -2628,187 +2627,8 @@ const state = {
       slides: [
         { bg: 'linear-gradient(135deg, #229ED9 0%, #1e40af 100%)', emoji: '🚀', text: 'شروع یک روز پرانرژی با طراحی رابط کاربری جدید!', time: '۱ ساعت پیش' }
       ]
-    },
-    {
-      id: 'story_maryam',
-      userId: 'chat_maryam',
-      name: 'مریم حسینی',
-      seen: false,
-      gradient: 'linear-gradient(135deg, #ec4899, #f43f5e)',
-      slides: [
-        { bg: 'linear-gradient(135deg, #be185d 0%, #831843 100%)', emoji: '☕📚', text: 'صبح بخیر! قهوه صبحگاهی و مرور ایده‌های جدید پروژه', time: '۲ ساعت پیش' },
-        { bg: 'linear-gradient(135deg, #0f766e 0%, #115e59 100%)', emoji: '🌿✨', text: 'هوای امروز تهران واقعاً بی‌نظیره!', time: '۴۵ دقیقه پیش' }
-      ]
-    },
-    {
-      id: 'story_sara',
-      userId: 'chat_sara',
-      name: 'سارا محمدی',
-      seen: false,
-      gradient: 'linear-gradient(135deg, #8b5cf6, #6d28d9)',
-      slides: [
-        { bg: 'linear-gradient(135deg, #4c1d95 0%, #2e1065 100%)', emoji: '🎨🖌️', text: 'اتمام طراحی آیکون‌های نسخه جدید اپلیکیشن', time: '۳ ساعت پیش' }
-      ]
-    },
-    {
-      id: 'story_tech',
-      userId: 'chat_tech_channel',
-      name: 'فناوری و خبر',
-      seen: true,
-      gradient: 'linear-gradient(135deg, #0284c7, #0369a1)',
-      slides: [
-        { bg: 'linear-gradient(135deg, #0c4a6e 0%, #082f49 100%)', emoji: '🤖⚡', text: 'معرفی نسل جدید مدل‌های هوش مصنوعی در سال ۲۰۲۶', time: '۵ ساعت پیش' }
-      ]
-    }
-  ],
-  chats: [
-    {
-      id: 'chat_maryam',
-      type: 'private',
-      title: 'مریم حسینی',
-      username: 'maryam_hosseini',
-      phone: '+98 912 888 1122',
-      bio: 'مدیر محصول و عاشق کتاب و سفر ✨',
-      online: true,
-      lastSeen: 'آنلاین',
-      verified: false,
-      pinned: true,
-      muted: false,
-      unreadCount: 0,
-      gradient: 'linear-gradient(135deg, #ec4899, #e11d48)',
-      pinnedMessageId: 'm_102',
-      messages: [
-        { id: 'm_101', sender: 'in', text: 'سلام علی! حالت چطوره؟ فایل‌های طراحی نسخه جدید رو دیدی؟ 😊', time: '۱۲:۳۰', read: true, reactions: [{ emoji: '❤️', count: 1, reacted: true }] },
-        { id: 'm_102', sender: 'out', text: 'سلام مریم جان! آره فوق‌العاده تمیز و دقیق درآوردی، مخصوصاً جزئیات انیمیشن‌ها رو 👏', time: '۱۲:۳۱', read: true, reactions: [] },
-        { id: 'm_103', sender: 'in', type: 'voice', duration: '0:14', time: '۱۲:۳۳', read: true, reactions: [] },
-        { id: 'm_104', sender: 'out', text: 'حتماً! ساعت ۴ عصر توی جلسه آنلاین کامل بررسیش می‌کنیم 🚀', time: '۱۲:۳۴', read: true, replyTo: { author: 'مریم حسینی', text: 'پیام صوتی (۰:۱۴)' }, reactions: [{ emoji: '👍', count: 1, reacted: false }] }
-      ]
-    },
-    {
-      id: 'saved_messages',
-      type: 'private',
-      isSaved: true,
-      title: 'پیام‌های ذخیره شده',
-      username: 'ali_ahmadi',
-      online: true,
-      lastSeen: 'فضای ابری شخصی شما',
-      pinned: true,
-      muted: false,
-      unreadCount: 0,
-      gradient: 'linear-gradient(135deg, #229ED9, #0284c7)',
-      pinnedMessageId: 'sm_1',
-      messages: [
-        { id: 'sm_1', sender: 'out', text: '📌 چک‌لیست ارائه فردا:\n۱. بررسی سرعت بارگذاری\n۲. تست حالت شب و روز\n۳. آماده کردن نسخه دمو', time: 'دیروز', read: true, reactions: [] },
-        { id: 'sm_2', sender: 'out', type: 'document', fileName: 'UI_Architecture_2026.pdf', fileSize: '4.2 MB', time: '۱۰:۱۵', read: true, reactions: [] }
-      ]
-    },
-    {
-      id: 'chat_design_group',
-      type: 'group',
-      title: 'تیم طراحی و توسعه محصول',
-      username: 'product_design_team',
-      membersCount: '۲۴ عضو، ۹ آنلاین',
-      bio: 'گروه هماهنگی تیم فنی، طراحی رابط کاربری و کنترل کیفیت',
-      isPublic: true,
-      allowMemberMessages: true,
-      groupPermissions: {
-        sendMessages: true,
-        sendMedia: true,
-        sendPolls: true,
-        addMembers: true,
-        pinMessages: false
-      },
-      chatHistoryVisible: true,
-      slowModeSec: 0,
-      reactionsEnabled: true,
-      adminsList: [
-        { name: 'علی احمدی (شما)', role: 'مالک گروه' },
-        { name: 'سارا محمدی', role: 'مدیر ارشد' }
-      ],
-      pinned: false,
-      muted: false,
-      unreadCount: 3,
-      gradient: 'linear-gradient(135deg, #10b981, #059669)',
-      pinnedMessageId: 'g_201',
-      messages: [
-        { id: 'g_201', sender: 'in', senderName: 'سارا محمدی', text: 'بچه‌ها لطفاً زمان مناسب برای جلسه هفتگی رو توی نظرسنجی زیر انتخاب کنید 👇', time: '۱۱:۲۰', read: true, reactions: [] },
-        {
-          id: 'g_202',
-          sender: 'in',
-          senderName: 'سارا محمدی',
-          type: 'poll',
-          question: 'زمان برگزاری جلسه هماهنگی اسپرینت جدید؟',
-          options: [
-            { id: 'opt1', text: 'ساعت ۱۶:۰۰ امروز', votes: 7 },
-            { id: 'opt2', text: 'ساعت ۱۰:۳۰ فردا صبح', votes: 11 },
-            { id: 'opt3', text: 'ساعت ۱۸:۰۰ پنج‌شنبه', votes: 2 }
-          ],
-          userVotedId: 'opt2',
-          time: '۱۱:۲۱',
-          read: true,
-          reactions: [{ emoji: '🔥', count: 4, reacted: true }]
-        },
-        { id: 'g_203', sender: 'in', senderName: 'امیر رضایی', text: 'من روی گزینه فردا صبح رأی دادم، خیلی بهتره.', time: '۱۱:۴۵', read: false, reactions: [] }
-      ]
-    },
-    {
-      id: 'chat_tech_channel',
-      type: 'channel',
-      title: 'کانال فناوری و خبر',
-      username: 'tech_news_ir',
-      membersCount: '۱۲۸,۴۵۰ مشترک',
-      bio: 'جدیدترین اخبار دنیای تکنولوژی، برنامه‌نویسی، هوش مصنوعی و طراحی محصول',
-      isOwner: false,
-      isPublic: true,
-      signMessages: true,
-      allowComments: true,
-      reactionsEnabled: true,
-      adminsList: [
-        { name: 'تیم تحریریه فناوری', role: 'مالک کانال' },
-        { name: 'امیر رضایی', role: 'ادمین انتشار' }
-      ],
-      verified: true,
-      pinned: false,
-      muted: true,
-      unreadCount: 5,
-      gradient: 'linear-gradient(135deg, #0284c7, #1d4ed8)',
-      pinnedMessageId: 'ch_301',
-      messages: [
-        {
-          id: 'ch_301',
-          sender: 'in',
-          senderName: 'کانال فناوری و خبر',
-          type: 'media_card',
-          mediaTitle: 'انقلاب جدید در رابط‌های کاربری وب مدرن',
-          mediaGradient: 'linear-gradient(135deg, #1e3a8a 0%, #229ED9 100%)',
-          mediaEmoji: '🌐⚡',
-          text: 'نسل جدید اپلیکیشن‌های تحت وب با استفاده از انیمیشن‌های نرم و معماری واکنش‌گرا، تجربه‌ای کاملاً مشابه اپلیکیشن‌های بومی ارائه می‌دهند.',
-          time: '۰۹:۴۰',
-          views: '34.2K',
-          read: false,
-          reactions: [{ emoji: '❤️', count: 412, reacted: true }, { emoji: '🔥', count: 189, reacted: false }]
-        }
-      ]
-    },
-    {
-      id: 'chat_sara',
-      type: 'private',
-      title: 'سارا محمدی',
-      username: 'sara_mohammadi',
-      phone: '+98 935 444 7788',
-      bio: 'طراح UI/UX و تصویرساز دیجیتال 🎨',
-      online: true,
-      lastSeen: 'آنلاین',
-      pinned: false,
-      muted: false,
-      unreadCount: 1,
-      gradient: 'linear-gradient(135deg, #8b5cf6, #6d28d9)',
-      pinnedMessageId: null,
-      messages: [
-        { id: 's_401', sender: 'in', text: 'سلام علی، پالت رنگی جدید رو برات فرستادم، نظرت چیه؟ 🎨', time: 'دیروز', read: false, reactions: [] }
-      ]
-    },
-    {
+    }],
+  chats: [{
       id: 'chat_bot',
       type: 'private',
       isBot: true,
@@ -2835,8 +2655,21 @@ const state = {
           reactions: []
         }
       ]
-    }
-  ]
+    },{
+      id: 'saved_messages',
+      type: 'private',
+      isSaved: true,
+      title: 'پیام‌های ذخیره شده',
+      username: 'ali_ahmadi',
+      online: true,
+      lastSeen: 'فضای ابری شخصی شما',
+      pinned: true,
+      muted: false,
+      unreadCount: 0,
+      gradient: 'linear-gradient(135deg, #229ED9, #0284c7)',
+      pinnedMessageId: null,
+      messages: []
+    }]
 };
 
 // ذخیره و بازیابی ماندگار پروفایل، مخاطبین و گفتگوها تا با خروج/رفرش یوزرنیم و اطلاعات حفظ شود
@@ -5343,6 +5176,6 @@ window.addEventListener('DOMContentLoaded', () => {
 });
 </script>
 <script src="/js/cap.js?v=2"></script>
-<script src="/js/tg3.js?v=2"></script>
+<script src="/js/tg3.js?v=6"></script>
 </body>
 </html>

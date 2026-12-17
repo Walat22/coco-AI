@@ -11,9 +11,10 @@ const gate = (req, res, next) => (has(req.user, 'msg') && Number(req.body && req
 r.use('/msgr', A.requireAuth, rateLimit({ windowMs: 60000, max: 600, keyGenerator: (q) => 'm' + q.user.id }));
 r.use('/msgr', (q, res, next) => q.query.on !== '1' ? next() : db.q('UPDATE users SET last_seen=now() WHERE id=$1', [q.user.id]).then(() => next(), next));
 const ONLINE = "(NOT u.hide_seen AND u.last_seen>now()-interval '45 seconds')";
-r.get('/msgr/peer/:id', ah(async (q, res) => res.json(await db.one(`SELECT u.name,u.username,u.verified,u.bio,CASE WHEN u.hide_photo THEN '' ELSE u.photo END AS photo,${ONLINE} AS online,CASE WHEN u.hide_seen THEN NULL ELSE u.last_seen END AS seen FROM users u WHERE u.id=$1`, [+q.params.id || 0]) || {})));
+r.get('/msgr/peer/:id', ah(async (q, res) => res.json(await db.one(`SELECT u.name,u.username,u.verified,u.bio,u.name AS name,CASE WHEN u.hide_photo THEN '' ELSE u.photo END AS photo,${ONLINE} AS online,CASE WHEN u.hide_seen THEN NULL ELSE u.last_seen END AS seen FROM users u WHERE u.id=$1`, [+q.params.id || 0]) || {})));
 r.post('/msgr/settings', ah(async (q, res) => {
   const b = q.body || {};
+  if (typeof b.name === 'string' && b.name.trim()) await db.q('UPDATE users SET name=$1 WHERE id=$2', [b.name.trim().slice(0, 40), q.user.id]);
   if (typeof b.bio === 'string') await db.q('UPDATE users SET bio=$1 WHERE id=$2', [b.bio.slice(0, 140), q.user.id]);
   if (typeof b.hide_seen === 'boolean') await db.q('UPDATE users SET hide_seen=$1 WHERE id=$2', [b.hide_seen, q.user.id]);
   if (/^data:image\/jpeg;base64,/.test(b.photo) && b.photo.length < 60000) await db.q('UPDATE users SET photo=$1 WHERE id=$2', [b.photo, q.user.id]);
