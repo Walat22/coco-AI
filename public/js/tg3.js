@@ -110,7 +110,7 @@ function screen(text, ringing) {
   el('callPeerName').textContent = call.name; el('callStatusTimer').textContent = text;
   el('videoPreviewBox').style.display = call.video ? 'flex' : 'none';
   if (!el('tg-peer-v')) {
-    o.insertAdjacentHTML('afterbegin', '<video id="tg-peer-v" autoplay playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0"></video>');
+    o.insertAdjacentHTML('afterbegin', '<video id="tg-peer-v" autoplay playsinline style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;pointer-events:none"></video>');
     el('videoPreviewBox').insertAdjacentHTML('beforeend', '<video id="tg-me" autoplay playsinline muted style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:14px;transform:scaleX(-1)"></video>');
     el('videoPreviewBox').style.position = 'relative';
     var end = o.querySelector('button[onclick="endCall()"]'); end.insertAdjacentHTML('beforebegin', '<button id="tg-flip" style="width:54px;height:54px;border-radius:50%;background:rgba(255,255,255,0.14);color:#fff;font-size:20px">🔄</button><button id="tg-yes" style="display:none;width:60px;height:60px;border-radius:50%;background:#22c55e;color:#fff;font-size:22px">📞</button>');
