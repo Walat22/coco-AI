@@ -56,6 +56,7 @@ app.use('/api', require('./routes/ai'));
 app.use('/api/admin', require('./routes/admin'));
 app.use('/api', (req, res) => res.status(404).json({ error: 'مسیر یافت نشد' }));
 // فایل‌های رابط کاربری همیشه با ETag بازبینی می‌شوند تا بعد از هر استقرار، نسخه جدید دیده شود
+app.get('/join/:code', (req, res) => res.redirect('/?join=' + encodeURIComponent(req.params.code)));
 app.get('/developer-panel.html', (req, res, next) => {
   res.setHeader('Content-Security-Policy', "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://unpkg.com; script-src-attr 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src 'self' https://cdn.jsdelivr.net; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'");
   next();
